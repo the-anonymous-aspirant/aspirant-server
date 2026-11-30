@@ -43,14 +43,15 @@ var (
 	paymentEditableImported = map[string]bool{"note": true, "category": true, "client_id": true}
 
 	// create_category is not a field of the expense: it says the category is
-	// a name ze typed, to be saved with the expense (system_3 #11579).
+	// a name ze typed, to be saved with the expense (system_3 #11579), and
+	// count_in_book ticks that name in the Book's selection (system_3 #12284).
 	// client_id is changed and cleared here as the create sets it (system_3
 	// #12273 item 4).
 	expenseEditableByHand = map[string]bool{
 		"paid_on": true, "amount_cents": true, "category": true, "payee": true,
-		"reference": true, "note": true, "create_category": true, "client_id": true,
+		"reference": true, "note": true, "create_category": true, "count_in_book": true, "client_id": true,
 	}
-	expenseEditableImported = map[string]bool{"category": true, "note": true, "create_category": true}
+	expenseEditableImported = map[string]bool{"category": true, "note": true, "create_category": true, "count_in_book": true}
 )
 
 // transactionRemovedMessage is the refusal of a change to a removed payment
@@ -594,6 +595,11 @@ func PatchInvoicingExpenseHandler(c *gin.Context) {
 		tx.Rollback()
 		return
 	}
+	countInBook, ok := countInBookFlag(c, body, createCategory)
+	if !ok {
+		tx.Rollback()
+		return
+	}
 
 	next := *e
 	for _, k := range keys {
@@ -638,6 +644,17 @@ func PatchInvoicingExpenseHandler(c *gin.Context) {
 			if refused != nil {
 				bad(k, refused)
 				return
+			}
+			if countInBook {
+				refused, err := countTypedCategory(tx, owner, s)
+				if err != nil {
+					fail(tx, "count in book", err)
+					return
+				}
+				if refused != nil {
+					bad("count_in_book", refused)
+					return
+				}
 			}
 			next.Category = s
 		case "payee":
