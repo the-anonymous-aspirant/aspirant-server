@@ -31,7 +31,7 @@ const (
 var manualExpenseFields = map[string]bool{
 	"paid_on": true, "amount_cents": true, "currency": true,
 	"category": true, "reference": true, "note": true, "client_id": true,
-	"payee": true, "create_category": true,
+	"payee": true, "create_category": true, "count_in_book": true,
 	// Save it although an expense like it is in the book (system_3 #12295).
 	"confirm_duplicate": true,
 }
@@ -52,6 +52,28 @@ func createCategoryFlag(c *gin.Context, body map[string]json.RawMessage) (bool, 
 	}
 	if _, has := body["category"]; v && !has {
 		respondError(c, http.StatusBadRequest, "invalid_field", "create_category needs a category")
+		return false, false
+	}
+	return v, true
+}
+
+// countInBookFlag reads the optional "count_in_book" of an expense create or
+// edit (system_3 #12284): true ticks the category ze typed in the Book's
+// current selection, in the expense's own transaction. It goes only with
+// "create_category": true. Writes the 400 itself and returns false on a bad
+// value.
+func countInBookFlag(c *gin.Context, body map[string]json.RawMessage, createCategory bool) (bool, bool) {
+	raw, present := body["count_in_book"]
+	if !present || string(raw) == "null" {
+		return false, true
+	}
+	var v bool
+	if err := json.Unmarshal(raw, &v); err != nil {
+		respondError(c, http.StatusBadRequest, "invalid_field", "count_in_book must be true or false")
+		return false, false
+	}
+	if v && !createCategory {
+		respondError(c, http.StatusBadRequest, "invalid_field", "count_in_book goes only with create_category")
 		return false, false
 	}
 	return v, true
@@ -160,6 +182,10 @@ func CreateManualExpenseHandler(c *gin.Context) {
 	if category == "" && !createCategory {
 		category = data_models.ExpenseCategoryOther
 	}
+	countInBook, ok := countInBookFlag(c, body, createCategory)
+	if !ok {
+		return
+	}
 	reference, ok := str("reference")
 	if !ok {
 		return
@@ -225,6 +251,18 @@ func CreateManualExpenseHandler(c *gin.Context) {
 		tx.Rollback()
 		respondFieldRefusal(c, "category", refused)
 		return
+	}
+	if countInBook {
+		if refused, err := countTypedCategory(tx, invoicingUserID(c), category); err != nil || refused != nil {
+			tx.Rollback()
+			if err != nil {
+				log.Printf("Error counting expense category %q in the Book: %v", category, err)
+				RespondWithError(c, http.StatusInternalServerError, "Error storing expense")
+			} else {
+				respondFieldRefusal(c, "count_in_book", refused)
+			}
+			return
+		}
 	}
 	var clientID *uint
 	if raw, present := body["client_id"]; present {

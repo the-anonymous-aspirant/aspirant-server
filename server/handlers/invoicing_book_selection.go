@@ -126,6 +126,43 @@ func workOnlyRule(b data_models.BookCounting, preset bool) *rowRefusal {
 	return nil
 }
 
+// countTypedCategory ticks name, a category ze typed into an expense, in the
+// Book's current selection (system_3 #12284). It runs inside the expense's
+// own transaction, under the same book lock as bookWrite, so the expense, the
+// category and the tick are one outcome: the selection's own write would
+// refuse a category that does not exist yet.
+//
+// No stored selection, or Work only as it is, already counts every expense
+// but Private: nothing to tick. A name already ticked stays as it is. A
+// preset is never changed: the selection keeps naming the preset it came
+// from, and so reads "(changed)" as any other tick makes it.
+func countTypedCategory(tx *gorm.DB, owner uint, name string) (*refusal, error) {
+	if strings.EqualFold(name, data_models.ExpenseCategoryPrivate) {
+		return refuseWhole(codeInvalidChoice, "Private expenses never count."), nil
+	}
+	s, err := data_models.GetInvoicingBookSelection(tx, owner)
+	if err != nil || s == nil {
+		return nil, err
+	}
+	b := s.Counting()
+	if b.ExpenseAll {
+		return nil, nil
+	}
+	for _, c := range b.Expense {
+		if c == name {
+			return nil, nil
+		}
+	}
+	before := gin.H{"counting": b, "preset": s.Preset}
+	b.Expense = append(append([]string{}, b.Expense...), name)
+	s.SetCounting(b)
+	if err := tx.Save(s).Error; err != nil {
+		return nil, err
+	}
+	details := auditDetails(gin.H{"before": before, "after": gin.H{"counting": s.Counting(), "preset": s.Preset}, "with_expense": true})
+	return nil, data_models.RecordInvoicingAuditEvent(tx, owner, invoicingActionUpdate, invoicingEntityBookSelection, s.ID, details)
+}
+
 // presetForSelection resolves the preset a selection says it came from:
 // Work only, one of zir presets, or none. Its counting is returned too.
 func presetForSelection(tx *gorm.DB, owner uint, id string) (*data_models.BookCounting, *rowRefusal, error) {
