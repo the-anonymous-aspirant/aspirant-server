@@ -1,6 +1,7 @@
 # Build and push the aspirant-server image to GHCR on every push to main.
-# Test/validation is local-only (per #107 strip of ci.yml); this workflow
-# carries ONLY the build+push half so the deploy pipeline isn't blocked.
+# This workflow carries ONLY the build+push half so the deploy pipeline isn't
+# blocked (per #107 strip of ci.yml). `go vet` and `go test` run on every pull
+# request in gotest.yml (system_3 #12592).
 
 name: Build Image
 
