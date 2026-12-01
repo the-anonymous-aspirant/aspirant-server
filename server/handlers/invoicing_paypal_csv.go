@@ -135,20 +135,17 @@ type paypalExpenseRow struct {
 	Note           string
 }
 
-// The kinds of row that may undo a payment an import stored (system_3
-// #12259).
-const (
-	paypalUndoReversal = "reversal"
-	paypalUndoRefund   = "refund"
-)
-
-// paypalUndoRow is a row that may undo money already in the book: a reversal
-// that takes money back, or a refund ze paid out. Its
-// ReferenceTxnID names the payment it undoes; AmountCents is positive, the
-// money taken back. The import only reports it, and never changes the
-// payment (system_3 #12259, ruling item 7).
-type paypalUndoRow struct {
-	Kind string
+// paypalRefundRow is a row that belongs to a payment of money in (system_3
+// #12350, Words): a Refund paid, a Reversal, or a Reversal returned, by the
+// kinds of data_models. Its ReferenceTxnID names the payment, or the reversal
+// a return answers; AmountCents is positive. FeeCents is the row's Fee as the
+// file gives it. SkipReason is the reason the parser counts it under in
+// Skipped, as it did before rows were stored, so the handler can take a
+// stored or already imported row back out of the skipped counts.
+type paypalRefundRow struct {
+	Kind       string
+	FeeCents   int64
+	SkipReason string
 	paypalExpenseRow
 }
 
@@ -159,10 +156,14 @@ type paypalParseResult struct {
 	// Expenses are the outgoing rows offered as expense candidates. Each is
 	// also counted in Skipped[outgoing], since none is imported as a payment.
 	Expenses []paypalExpenseRow
-	// Undos are the rows that may undo a stored payment. Each still counts
-	// under its skip reason (reversal, outgoing), so the counts add up as
-	// before; the handler names the payment each one matches.
-	Undos []paypalUndoRow
+	// RefundRows are the file's refund and reversal rows (system_3 #12350).
+	// Each still counts under its skip reason (reversal, outgoing) here; the
+	// handler takes back out the ones it stores or finds already imported.
+	RefundRows []paypalRefundRow
+	// OutgoingIDs are the own ids of the file's withdrawals and outgoing
+	// payments, cancelled in the file or not: a row naming one of them is
+	// skipped (ruling 4, line e). A refund or reversal row is not one.
+	OutgoingIDs map[string]bool
 }
 
 // paypalColumns maps each field to the header spellings it may carry, already
@@ -219,8 +220,20 @@ var (
 	// Refund" is money returned, not earned. The German spellings are PayPal
 	// UI terms, not yet seen in a real export.
 	paypalReversalTypes = []string{"reversal", "storno", "rückbuchung"}
-	paypalRefundTypes   = []string{"refund", "rückzahlung", "erstattung"}
+	// paypalChargebackType makes a debit a Reversal of its payment (system_3
+	// #12350, Words): PayPal's "Chargeback" takes the money back under the
+	// payment's id. Its "Chargeback Reversal" is a reversal type already.
+	paypalRefundTypes = []string{"refund", "rückzahlung", "erstattung"}
 )
+
+const paypalChargebackType = "chargeback"
+
+func absCents(c int64) int64 {
+	if c < 0 {
+		return -c
+	}
+	return c
+}
 
 func containsAny(s string, needles []string) bool {
 	for _, n := range needles {
@@ -688,18 +701,35 @@ func parsePayPalRecords(col map[string]int, records [][]string, written [][]bool
 		return nil, err
 	}
 
-	res := &paypalParseResult{RowsRead: len(records), Skipped: map[string]int{}}
+	res := &paypalParseResult{RowsRead: len(records), Skipped: map[string]int{}, OutgoingIDs: map[string]bool{}}
 	// reversals maps a transaction id to the signed gross of each reversal
 	// row naming it, by its own id (a reversal can carry the id of the row it
-	// reverses) or by its reference id.
+	// reverses) or by its reference id. It cancels withdrawals and outgoing
+	// payments, as before.
 	reversals := map[string][]int64{}
+	// ownIDReversals are the reversals that carry their payment's own id and
+	// no Reference Txn ID: the only reversals that still cancel a payment of
+	// money in within the file (system_3 #12350, ruling 2). A reversal that
+	// names a payment by Reference Txn ID is a row of its own, stored beside
+	// the payment, so both months are right.
+	ownIDReversals := map[string][]int64{}
 	_, hasStatus := col["status"]
 	var candidates []paypalRow
 	var expenses []paypalExpenseRow
-	// reversalRows are the reversals that take money back from zir (system_3
-	// #12259).
-	var reversalRows []paypalUndoRow
 	textBytes := 0
+	// keepRow adds a refund or reversal row, counted against the text cap.
+	keepRow := func(kind, reason string, rec []string, gross, fee int64) error {
+		u, ok := paypalExpenseFromRecord(get, rec, order, -absCents(gross))
+		if !ok {
+			return nil
+		}
+		textBytes += len(u.TransactionID) + len(u.ReferenceTxnID) + len(u.Currency) + len(u.PayeeName) + len(u.Note)
+		if textBytes > paypalMaxRowTextBytes {
+			return fmt.Errorf("the file's rows carry more than %d MB of text", paypalMaxRowTextBytes>>20)
+		}
+		res.RefundRows = append(res.RefundRows, paypalRefundRow{Kind: kind, FeeCents: fee, SkipReason: reason, paypalExpenseRow: u})
+		return nil
+	}
 	// Which separator the file's amounts use for decimals, read from all of
 	// them (system_3 #12260).
 	var amounts []string
@@ -744,10 +774,29 @@ func parsePayPalRecords(col map[string]int, records [][]string, written [][]bool
 			credit, debit = gross > 0, gross < 0
 		}
 
+		// Which of the three row kinds this is, if any (system_3 #12350,
+		// Words). Never a row: a memo, a hold, fee, withdrawal, conversion
+		// or bank top-up type, a row with no Reference Txn ID or no PayPal
+		// id of its own. Status is checked first, below.
+		rowKind := ""
+		if !memo && gross != 0 && get(rec, "reference_id") != "" && get(rec, "transaction_id") != "" &&
+			!containsAny(typ, paypalHoldTypes) && !containsAny(typ, paypalFeeTypes) && !containsAny(typ, paypalWithdrawalTypes) &&
+			!containsAny(typ, paypalConversionTypes) && !containsAny(typ, paypalBankTopUpTypes) {
+			switch {
+			case debit && (containsAny(typ, paypalReversalTypes) || strings.Contains(typ, paypalChargebackType)):
+				rowKind = data_models.PayPalRowReversal
+			case debit && containsAny(typ, paypalRefundTypes):
+				rowKind = data_models.PayPalRowRefundPaid
+			case credit && containsAny(typ, paypalReversalTypes):
+				rowKind = data_models.PayPalRowReversalReturned
+			}
+		}
+
 		kind := ""
 		switch {
 		case hasStatus && !containsAny(status, paypalCompletedStatuses):
 			res.Skipped[paypalSkipNotCompleted]++
+			rowKind = ""
 		case containsAny(typ, paypalReversalTypes):
 			res.Skipped[paypalSkipReversal]++
 			for _, id := range []string{get(rec, "transaction_id"), get(rec, "reference_id")} {
@@ -755,12 +804,14 @@ func parsePayPalRecords(col map[string]int, records [][]string, written [][]bool
 					reversals[id] = append(reversals[id], gross)
 				}
 			}
-			// Money taken back from zir under an earlier payment's id. One
-			// the file cannot describe cleanly is left out, as an expense
-			// candidate is: the file still imports.
-			if gross < 0 && get(rec, "reference_id") != "" {
-				if u, ok := paypalExpenseFromRecord(get, rec, order, gross); ok {
-					reversalRows = append(reversalRows, paypalUndoRow{Kind: paypalUndoReversal, paypalExpenseRow: u})
+			if own := get(rec, "transaction_id"); own != "" && get(rec, "reference_id") == "" {
+				ownIDReversals[own] = append(ownIDReversals[own], gross)
+			}
+			// A row the file cannot describe cleanly is left out, as an
+			// expense candidate is: the file still imports.
+			if rowKind != "" {
+				if err := keepRow(rowKind, paypalSkipReversal, rec, gross, fee); err != nil {
+					return nil, err
 				}
 			}
 		case containsAny(typ, paypalConversionTypes):
@@ -777,25 +828,31 @@ func parsePayPalRecords(col map[string]int, records [][]string, written [][]bool
 			kind = paypalKindIncoming
 		case debit && containsAny(typ, paypalWithdrawalTypes):
 			kind = paypalKindWithdrawal
+			if id := get(rec, "transaction_id"); id != "" {
+				res.OutgoingIDs[id] = true
+			}
 		case debit && containsAny(typ, paypalFeeTypes):
 			res.Skipped[paypalSkipFee]++
 		default:
 			res.Skipped[paypalSkipOutgoing]++
 			// Money ze paid out is a would-be work expense. A refund ze
-			// paid a buyer undoes part or all of a payment: it is not
-			// offered here, but kept to be matched against the payment it
-			// names, and the handler offers a partial one as a candidate
-			// (system_3 #12259, ruling item 5). A row the file cannot
-			// describe cleanly is left out of the candidates rather than
-			// failing the file: outgoing rows were never validated before
-			// #10414-B2, and a file that imported then must still import.
-			if debit && gross < 0 && containsAny(typ, paypalRefundTypes) && get(rec, "reference_id") != "" {
-				if u, ok := paypalExpenseFromRecord(get, rec, order, gross); ok {
-					textBytes += len(u.TransactionID) + len(u.ReferenceTxnID) + len(u.Currency) + len(u.PayeeName) + len(u.Note)
-					if textBytes > paypalMaxRowTextBytes {
-						return nil, fmt.Errorf("the file's rows carry more than %d MB of text", paypalMaxRowTextBytes>>20)
-					}
-					res.Undos = append(res.Undos, paypalUndoRow{Kind: paypalUndoRefund, paypalExpenseRow: u})
+			// paid, or a chargeback, that names a payment by Reference Txn
+			// ID is a row of that payment (system_3 #12350), never an
+			// expense candidate. A refund with no Reference Txn ID stays a
+			// skipped outgoing row, and a chargeback with none stays a
+			// candidate. A row the file cannot describe cleanly is left out
+			// rather than failing the file: outgoing rows were never
+			// validated before #10414-B2, and a file that imported then must
+			// still import.
+			if rowKind != "" {
+				if err := keepRow(rowKind, paypalSkipOutgoing, rec, gross, fee); err != nil {
+					return nil, err
+				}
+				break
+			}
+			if debit && gross < 0 {
+				if id := get(rec, "transaction_id"); id != "" {
+					res.OutgoingIDs[id] = true
 				}
 			}
 			if debit && gross < 0 && !containsAny(typ, paypalRefundTypes) {
@@ -876,8 +933,15 @@ func parsePayPalRecords(col map[string]int, records [][]string, written [][]bool
 		if row.Kind == paypalKindWithdrawal {
 			signed = -signed
 		}
+		// A payment of money in is cancelled only by a reversal that
+		// carries its own id and no Reference Txn ID (ruling 2); a
+		// withdrawal by either, as before.
+		cancelling := reversals[row.TransactionID]
+		if row.Kind == paypalKindIncoming {
+			cancelling = ownIDReversals[row.TransactionID]
+		}
 		undone := false
-		for _, g := range reversals[row.TransactionID] {
+		for _, g := range cancelling {
 			if g == -signed {
 				undone = true
 			}
@@ -887,18 +951,6 @@ func parsePayPalRecords(col map[string]int, records [][]string, written [][]bool
 			continue
 		}
 		res.Rows = append(res.Rows, row)
-	}
-	// Every such reversal is matched against the book, including one that
-	// cancelled its payment's row in this file: when that payment was
-	// stored by an earlier, overlapping file, the book still counts it
-	// (design_agent c76318). A pair whose payment was never stored matches
-	// nothing, so it reads as before.
-	for _, u := range reversalRows {
-		textBytes += len(u.TransactionID) + len(u.ReferenceTxnID) + len(u.Currency) + len(u.PayeeName) + len(u.Note)
-		if textBytes > paypalMaxRowTextBytes {
-			return nil, fmt.Errorf("the file's rows carry more than %d MB of text", paypalMaxRowTextBytes>>20)
-		}
-		res.Undos = append(res.Undos, u)
 	}
 	// An outgoing payment that was reversed (the same amount coming back
 	// under its id) is no expense either.

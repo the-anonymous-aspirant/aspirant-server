@@ -273,6 +273,7 @@ func AutoMigrate(db *gorm.DB) error {
 		// #12266: a numbered invoice's own record of its payments.
 		&data_models.InvoicingInvoicePaymentCopy{},
 		&data_models.InvoicingProfileLogo{}, // #9858: the issuer's logo
+		&data_models.InvoicingPayPalRow{},   // #12350: PayPal refunds and reversals, stored beside their payment
 	); err != nil {
 		return fmt.Errorf("migrating invoicing tables: %w", err)
 	}

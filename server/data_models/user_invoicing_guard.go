@@ -46,7 +46,13 @@ var userInvoicingTables = []invoicingOwnerTable{
 //   - a tombstone is written by every hard delete of a payment or expense and
 //     nothing removes it, so counting them would make anyone who ever deleted
 //     one transaction undeletable. It only keeps a removed transaction out of
-//     a later import into this user's book, and by now there is no book.
+//     a later import into this user's book, and by now there is no book;
+//   - a PayPal refund or reversal row (system_3 #12350) holds two PayPal ids,
+//     a kind, a day and an amount, with no name or note, and nothing removes
+//     one, so counting them would make anyone who ever imported an unmatched
+//     refund undeletable. Its payment carries the record, and a payment, live
+//     or removed, still refuses the delete (security's ruling c81854 on
+//     system_3 #13050).
 //
 // invoicing_audit_events is in neither list, on purpose. Nothing deletes an
 // audit row, so counting them would refuse everyone who ever wrote to a book,
@@ -57,6 +63,7 @@ var userInvoicingRemnantTables = []invoicingOwnerTable{
 	{"InvoicingExpenseCategory", &InvoicingExpenseCategory{}},
 	{"InvoicingPaymentTombstone", &InvoicingPaymentTombstone{}},
 	{"InvoicingExpenseTombstone", &InvoicingExpenseTombstone{}},
+	{"InvoicingPayPalRow", &InvoicingPayPalRow{}},
 }
 
 // UserInvoicingTableNames lists the tables whose rows refuse a delete, and
