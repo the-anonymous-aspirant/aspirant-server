@@ -28,6 +28,7 @@ func userInvoicingModels() []interface{} {
 		&data_models.InvoicingExpense{}, &data_models.InvoicingExpenseTombstone{}, &data_models.InvoicingExpenseCategory{},
 		&data_models.InvoicingExpenseReceipt{}, &data_models.InvoicingImportFailure{},
 		&data_models.InvoicingBookSelection{}, &data_models.InvoicingBookPreset{}, &data_models.InvoicingAuditEvent{},
+		&data_models.InvoicingPayPalRow{},
 	}
 }
 
@@ -89,6 +90,12 @@ var remnantTables = []struct {
 	}},
 	{"InvoicingExpenseTombstone", func(owner uint) interface{} {
 		return &data_models.InvoicingExpenseTombstone{OwnerUserID: owner, Source: "manual", TransactionID: fmt.Sprintf("E-gone-%d", owner), DeletedOn: guardDay, DeletedBy: owner}
+	}},
+	// A PayPal refund or reversal row (system_3 #12350; security's ruling
+	// c81854 on #13050).
+	{"InvoicingPayPalRow", func(owner uint) interface{} {
+		return &data_models.InvoicingPayPalRow{OwnerUserID: owner, TransactionID: fmt.Sprintf("PP-row-%d", owner), ReferenceTxnID: "PP-invented",
+			Kind: data_models.PayPalRowRefundPaid, PaidOn: guardDay, Currency: "EUR", AmountCents: 1000}
 	}},
 }
 
@@ -329,6 +336,29 @@ func TestDeleteUser_ARefusedDeleteKeepsCategoriesAndTombstones(t *testing.T) {
 	for _, rt := range remnantTables {
 		if n := count(t, s.db, rt.row(0), "owner_user_id = ?", s.gone.ID); n != 1 {
 			t.Errorf("%s: %d row(s) after a refused delete, want 1", rt.name, n)
+		}
+	}
+}
+
+// A user with a PayPal row and a payment, live or removed, has a book: the
+// delete is refused and the row is still there (security's ruling c81854 on
+// system_3 #13050).
+func TestDeleteUser_APayPalRowBesideAPaymentIsRefusedAndKept(t *testing.T) {
+	for _, removed := range []bool{false, true} {
+		s := newGuardScene(t)
+		payment := blockingTables[4].row(s.gone.ID).(*data_models.InvoicingPayment)
+		if removed {
+			payment.RemovedAt = &guardDay
+		}
+		mustCreate(t, s.db, payment)
+		row := &data_models.InvoicingPayPalRow{OwnerUserID: s.gone.ID, TransactionID: "PP-row", ReferenceTxnID: payment.TransactionID,
+			Kind: data_models.PayPalRowReversal, PaidOn: guardDay, Currency: "EUR", AmountCents: 1000}
+		mustCreate(t, s.db, row)
+		if w := fvDo(t, s.router, "DELETE", fmt.Sprintf("/users/%d", s.gone.ID), ""); w.Code != http.StatusConflict {
+			t.Fatalf("removed=%v: delete: %d, want 409", removed, w.Code)
+		}
+		if n := count(t, s.db, &data_models.InvoicingPayPalRow{}, "owner_user_id = ?", s.gone.ID); n != 1 {
+			t.Errorf("removed=%v: %d PayPal row(s) after a refused delete, want 1", removed, n)
 		}
 	}
 }

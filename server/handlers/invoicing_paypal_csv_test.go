@@ -249,13 +249,84 @@ func TestParsePayPal_BouncedWithdrawalImportsNeitherRow(t *testing.T) {
 	}
 }
 
-func TestParsePayPal_PaymentReversedByReferenceIsDropped(t *testing.T) {
+// A payment and a reversal naming it by Reference Txn ID in one file are
+// both kept: the payment is money in on its day and the reversal a row of
+// its own on its day, so both months are right (system_3 #12350, ruling 2).
+// Before, the pair cancelled and neither month showed either.
+func TestParsePayPal_PaymentReversedByReferenceIsKeptBesideItsReversal(t *testing.T) {
 	res := mustParse(t, reversalHeader+
 		"10.07.2026,Client,Mobile Payment,Completed,EUR,50.00,P1,\n"+
 		"12.07.2026,Client,Payment Reversal,Completed,EUR,-50.00,R1,P1\n"+
 		"13.07.2026,Other,Mobile Payment,Completed,EUR,50.00,P2,\n", "")
-	if len(res.Rows) != 1 || res.Rows[0].TransactionID != "P2" || res.Skipped["reversed"] != 1 {
+	if len(res.Rows) != 2 || res.Rows[0].TransactionID != "P1" || res.Rows[1].TransactionID != "P2" || res.Skipped["reversed"] != 0 {
 		t.Fatalf("rows %+v skipped %v", res.Rows, res.Skipped)
+	}
+	if len(res.RefundRows) != 1 || res.RefundRows[0].TransactionID != "R1" || res.RefundRows[0].Kind != data_models.PayPalRowReversal ||
+		res.RefundRows[0].AmountCents != 5000 || res.RefundRows[0].ReferenceTxnID != "P1" || res.Skipped["reversal"] != 1 {
+		t.Fatalf("refund rows %+v skipped %v", res.RefundRows, res.Skipped)
+	}
+}
+
+// A reversal that carries its payment's own id and no Reference Txn ID still
+// cancels the payment in the file, as before, and is no row (ruling 2).
+func TestParsePayPal_AnOwnIDReversalStillCancelsItsPayment(t *testing.T) {
+	res := mustParse(t, reversalHeader+
+		"10.07.2026,Client,Mobile Payment,Completed,EUR,50.00,P1,\n"+
+		"12.07.2026,Client,Payment Reversal,Completed,EUR,-50.00,P1,\n", "")
+	if len(res.Rows) != 0 || res.Skipped["reversed"] != 1 || res.Skipped["reversal"] != 1 || len(res.RefundRows) != 0 {
+		t.Fatalf("rows %+v refund rows %+v skipped %v", res.Rows, res.RefundRows, res.Skipped)
+	}
+}
+
+// The Words of system_3 #12350: which PayPal rows belong to a payment, and
+// which never do.
+func TestParsePayPal_RefundAndReversalRowKinds(t *testing.T) {
+	res := mustParse(t, "Date,Name,Type,Status,Currency,Gross,Fee,Transaction ID,Reference Txn ID,Balance Impact\n"+
+		"10.07.2026,Client,Mobile Payment,Completed,EUR,120.00,0,P1,,Credit\n"+
+		"11.07.2026,Client,Payment Reversal,Completed,EUR,-10.00,0,V1,P1,Debit\n"+
+		"12.07.2026,Client,Chargeback,Completed,EUR,-11.00,0,V2,P1,Debit\n"+
+		"13.07.2026,Client,Payment Refund,Completed,EUR,-12.00,-0.35,F1,P1,Debit\n"+
+		"14.07.2026,Client,Chargeback Reversal,Completed,EUR,11.00,0,W1,V2,Credit\n"+
+		"15.07.2026,Client,Refund Reversal,Completed,EUR,-13.00,0,V3,P1,Debit\n"+
+		// Never a row.
+		"16.07.2026,Client,Chargeback Fee,Completed,EUR,-20.00,0,N1,P1,Debit\n"+
+		"16.07.2026,,Reversal of General Account Hold,Completed,EUR,-4.00,0,N2,P1,Debit\n"+
+		"16.07.2026,,Reversal of ACH Withdrawal Transaction,Completed,EUR,75.00,0,N3,P1,Credit\n"+
+		"16.07.2026,Client,Payment Reversal,Completed,EUR,-5.00,0,N4,P1,Memo\n"+
+		"16.07.2026,Client,Payment Refund,Completed,EUR,-6.00,0,N5,,Debit\n"+
+		"16.07.2026,Client,Payment Reversal,Pending,EUR,-7.00,0,N6,P1,Debit\n"+
+		"16.07.2026,Client,Chargeback,Completed,EUR,-8.00,0,N7,,Debit\n", "")
+	want := map[string]string{
+		"V1": data_models.PayPalRowReversal,
+		"V2": data_models.PayPalRowReversal,
+		"F1": data_models.PayPalRowRefundPaid,
+		"W1": data_models.PayPalRowReversalReturned,
+		// A type that is both a refund and a reversal type is a Reversal:
+		// the parser tests reversal first.
+		"V3": data_models.PayPalRowReversal,
+	}
+	got := map[string]string{}
+	for _, r := range res.RefundRows {
+		got[r.TransactionID] = r.Kind
+		if r.TransactionID == "F1" && r.FeeCents != -35 {
+			t.Errorf("F1 keeps its fee as the file gives it: %d", r.FeeCents)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("rows %v, want %v", got, want)
+	}
+	for id, kind := range want {
+		if got[id] != kind {
+			t.Errorf("%s is %q, want %q", id, got[id], kind)
+		}
+	}
+	// None is an expense candidate; a chargeback with no Reference Txn ID
+	// stays one, as before.
+	if len(res.Expenses) != 1 || res.Expenses[0].TransactionID != "N7" {
+		t.Errorf("expense candidates: %+v", res.Expenses)
+	}
+	if len(res.Rows) != 1 || res.Rows[0].TransactionID != "P1" {
+		t.Errorf("payments: %+v", res.Rows)
 	}
 }
 

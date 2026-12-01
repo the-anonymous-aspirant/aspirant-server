@@ -22,7 +22,11 @@ import (
 func setupPaymentsDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := setupInvoicingDB(t)
-	db.AutoMigrate(&data_models.InvoicingPayment{}, &data_models.InvoicingPaymentTombstone{})
+	db.AutoMigrate(&data_models.InvoicingPayment{}, &data_models.InvoicingPaymentTombstone{},
+		// The import stores refund and reversal rows, and reads the expenses
+		// and the Book's selection to decide them (system_3 #12350).
+		&data_models.InvoicingPayPalRow{}, &data_models.InvoicingExpense{}, &data_models.InvoicingExpenseTombstone{},
+		&data_models.InvoicingBookSelection{}, &data_models.InvoicingBookPreset{})
 	return db
 }
 
@@ -30,6 +34,7 @@ func setupPaymentsRouter(db *gorm.DB, userID uint) *gin.Engine {
 	r := setupInvoicingRouter(db, userID)
 	r.POST("/invoicing/payments/import", ImportPayPalPaymentsHandler)
 	r.GET("/invoicing/payments", ListInvoicingPaymentsHandler)
+	r.GET("/invoicing/paypal-rows", ListPayPalRowsHandler)
 	r.PATCH("/invoicing/payments/:id", PatchInvoicingPaymentHandler)
 	r.POST("/invoicing/payments/manual", CreateManualPaymentHandler)
 	// Delete is remove then purge (system_3 #10647-A2).

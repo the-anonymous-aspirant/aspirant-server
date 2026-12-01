@@ -46,6 +46,10 @@ type invoicingImportSummary struct {
 	Withdrawals    int            `json:"withdrawals"`
 	// Refunds counts imported payments pre-set to the refund category.
 	Refunds int `json:"refunds"`
+	// RefundsOrReversals counts the refund and reversal rows this import
+	// stored (system_3 #12350, ruling 4): rows_read = imported +
+	// refunds_or_reversals + duplicates + skipped.
+	RefundsOrReversals int `json:"refunds_or_reversals"`
 	// Format is the file format read: csv or xlsx.
 	Format string `json:"format"`
 	// CopyExpiresAt is set only when the file read no rows and a copy of it
@@ -320,14 +324,27 @@ func ImportPayPalPaymentsHandler(c *gin.Context) {
 		RespondWithError(c, http.StatusInternalServerError, "Error importing payments")
 		return
 	}
-	// The rows that undo money already in the book, each with the payment it
-	// names (system_3 #12259). Read after the inserts, so a refund in the
-	// same file as its payment finds it too. Nothing is changed: the owner
-	// corrects the Book with the step the client offers.
-	undone, refundCandidates, err := matchPayPalUndos(tx, invoicingUserID(c), parsed.Undos)
+	// The file's refunds and reversals (system_3 #12350, ruling 4). Decided
+	// after the payments are stored, so a row in the same file as its
+	// payment finds it, and stored whether or not their payment is in the
+	// book. Nothing is written to a stored payment or expense.
+	rowsImport, err := decidePayPalRows(tx, owner, parsed)
+	if err == nil {
+		err = data_models.InsertInvoicingPayPalRows(tx, rowsImport.toStore)
+	}
+	var freshIDs map[uint]bool
+	if err == nil {
+		freshIDs, err = importedPaymentIDs(tx, owner, fresh)
+	}
+	var rowsAnswer paypalRowsAnswer
+	var undone []paypalUndone
+	if err == nil {
+		rowsImport.count(&summary)
+		rowsAnswer, undone, err = answerPayPalRows(tx, owner, rowsImport, freshIDs)
+	}
 	if err != nil {
 		tx.Rollback()
-		log.Printf("Error matching PayPal reversals and refunds: %v", err)
+		log.Printf("Error storing PayPal refunds and reversals: %v", err)
 		RespondWithError(c, http.StatusInternalServerError, "Error importing payments")
 		return
 	}
@@ -349,17 +366,79 @@ func ImportPayPalPaymentsHandler(c *gin.Context) {
 	// The payments are committed by now, so a failure here must not read as
 	// a failed import. The flags are advice for the review; the confirm
 	// dedupes on its own. So the candidates go back unflagged instead.
-	// A partial refund or reversal joins them, last (ruling item 5).
-	candidates := func() []paypalExpenseCandidate {
-		out := paypalExpenseCandidates(parsed.Expenses)
-		return append(out, refundCandidates...)
-	}
-	expenses := candidates()
+	// A refund or reversal is never one: it is stored beside its payment
+	// (system_3 #12350, ruling 4).
+	expenses := paypalExpenseCandidates(parsed.Expenses)
 	if err := flagPayPalExpenseCandidates(db, userID, expenses); err != nil {
 		log.Printf("Error flagging PayPal expense candidates, returning them unflagged: %v", err)
-		expenses = candidates()
+		expenses = paypalExpenseCandidates(parsed.Expenses)
 	}
-	c.JSON(http.StatusOK, gin.H{"summary": summary, "expense_candidates": expenses, "undone": undone})
+	c.JSON(http.StatusOK, gin.H{"summary": summary, "expense_candidates": expenses, "undone": undone, "paypal_rows": rowsAnswer})
+}
+
+// importedPaymentIDs returns the ids the import's new payments were stored
+// under: InsertImportedPayments writes them in a few statements and returns
+// none.
+func importedPaymentIDs(tx *gorm.DB, owner uint, fresh []data_models.InvoicingPayment) (map[uint]bool, error) {
+	out := map[uint]bool{}
+	txnIDs := make([]string, 0, len(fresh))
+	for _, p := range fresh {
+		if p.Kind == data_models.PaymentKindIncoming {
+			txnIDs = append(txnIDs, p.TransactionID)
+		}
+	}
+	for start := 0; start < len(txnIDs); start += 500 {
+		end := start + 500
+		if end > len(txnIDs) {
+			end = len(txnIDs)
+		}
+		var ids []uint
+		if err := tx.Model(&data_models.InvoicingPayment{}).
+			Where("owner_user_id = ? AND source = ? AND transaction_id IN (?)", owner, invoicingPaymentSourcePayPal, txnIDs[start:end]).
+			Pluck("id", &ids).Error; err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+// paypalRowView is a stored refund or reversal row as GET
+// /invoicing/paypal-rows serves it (system_3 #12350): the row, and the id of
+// the payment ruling 1's look-up finds for it now, or null.
+type paypalRowView struct {
+	data_models.InvoicingPayPalRow
+	PaymentID *uint `json:"payment_id"`
+}
+
+// ListPayPalRowsHandler serves the owner's stored refund and reversal rows,
+// each with the payment it follows now. It is the only route that returns a
+// row: the payments and expenses lists never do (ruling 1).
+func ListPayPalRowsHandler(c *gin.Context) {
+	db := c.MustGet("db").(*gorm.DB)
+	owner := invoicingUserID(c)
+	rows, err := data_models.ListInvoicingPayPalRows(db, owner)
+	if err != nil {
+		respondInvoicingInternal(c, nil, "listing PayPal refunds and reversals", err)
+		return
+	}
+	payments, err := data_models.PayPalRowPayments(db, owner, rows)
+	if err != nil {
+		respondInvoicingInternal(c, nil, "listing PayPal refunds and reversals", err)
+		return
+	}
+	out := make([]paypalRowView, 0, len(rows))
+	for _, r := range rows {
+		v := paypalRowView{InvoicingPayPalRow: r}
+		if p, ok := payments[r.TransactionID]; ok {
+			id := p.ID
+			v.PaymentID = &id
+		}
+		out = append(out, v)
+	}
+	c.JSON(http.StatusOK, gin.H{"rows": out})
 }
 
 // ListInvoicingPaymentsHandler lists payments, filtered by ?kind= and ?category=.
@@ -443,11 +522,6 @@ type paypalExpenseCandidate struct {
 	Removed             bool   `json:"removed,omitempty"`
 	DeletedEarlier      bool   `json:"deleted_earlier,omitempty"`
 	PossibleDuplicateOf uint   `json:"possible_duplicate_of,omitempty"`
-	// RefundOf is the stored payment a partial refund or reversal takes
-	// money back from, and UndoKind which of the two it is (system_3
-	// #12259). Empty on an ordinary outgoing payment.
-	RefundOf uint   `json:"refund_of,omitempty"`
-	UndoKind string `json:"undo_kind,omitempty"`
 }
 
 func paypalExpenseCandidates(rows []paypalExpenseRow) []paypalExpenseCandidate {
@@ -612,6 +686,28 @@ func ImportPayPalExpensesConfirmHandler(c *gin.Context) {
 		log.Printf("Error locking for a PayPal expense confirm: %v", err)
 		RespondWithError(c, http.StatusInternalServerError, "Error storing expenses")
 		return
+	}
+	// A refund or reversal stored beside its payment is never also an
+	// expense (system_3 #12350, ruling 4). Refused the way an invalid row
+	// is: the import no longer offers one.
+	ids := make([]string, 0, len(rows))
+	for _, v := range rows {
+		ids = append(ids, v.row.TransactionID)
+	}
+	followers, err := data_models.StoredPayPalRowIDs(tx, owner, ids)
+	if err != nil {
+		tx.Rollback()
+		log.Printf("Error checking PayPal rows for an expense confirm: %v", err)
+		RespondWithError(c, http.StatusInternalServerError, "Error storing expenses")
+		return
+	}
+	for i, v := range rows {
+		if followers[v.row.TransactionID] {
+			tx.Rollback()
+			respondNamedRowRefusal(c, i, importRowName(v.row.PaidOn, v.row.PayeeName, "to"),
+				"This PayPal row is a refund or reversal of a payment and cannot be added as an expense.")
+			return
+		}
 	}
 	categoryOK := map[string]bool{}
 	categoryRefusal := map[string]string{}

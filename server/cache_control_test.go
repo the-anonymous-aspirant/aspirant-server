@@ -46,7 +46,8 @@ func cacheRouter(t *testing.T) *gin.Engine {
 		&data_models.InvoicingInvoicePayment{}, &data_models.InvoicingInvoicePDF{}, &data_models.InvoicingProfileLogo{}, &data_models.InvoicingInvoicePaymentCopy{},
 		&data_models.InvoicingExpense{}, &data_models.InvoicingExpenseCategory{}, &data_models.InvoicingExpenseReceipt{},
 		&data_models.InvoicingExpenseTombstone{}, &data_models.InvoicingPaymentTombstone{},
-		&data_models.InvoicingBookSelection{}, &data_models.InvoicingBookPreset{}, &data_models.InvoicingImportFailure{})
+		&data_models.InvoicingBookSelection{}, &data_models.InvoicingBookPreset{}, &data_models.InvoicingImportFailure{},
+		&data_models.InvoicingPayPalRow{})
 	u := data_models.User{Username: invoicesOwnerUsername, Email: invoicesOwnerUsername + "@example.test"}
 	u.ID = invoicingOwnerID
 	if err := db.Create(&u).Error; err != nil {

@@ -1,0 +1,887 @@
+{
+ "source": "system_3 #12350 (designed on #12328): the money cases, computed by design_agent's mock/cases.py. The server's countPayPalRows and the client's refundRows.js both run this table.",
+ "cases": [
+  {
+   "case": "A",
+   "name": "A. one partial refund (the user question)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 3000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 3000
+    }
+   },
+   "kept_cents": 9000,
+   "refunded_plus_reversed_cents": 3000,
+   "payment_counts": true
+  },
+  {
+   "case": "B",
+   "name": "B. the same, payment Uncategorised (not counted)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 3000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    }
+   ],
+   "months": {},
+   "kept_cents": 9000,
+   "refunded_plus_reversed_cents": 3000,
+   "payment_counts": false
+  },
+  {
+   "case": "C",
+   "name": "C. refund in full, a later month",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 0,
+   "refunded_plus_reversed_cents": 12000,
+   "payment_counts": true
+  },
+  {
+   "case": "D",
+   "name": "D. reversal in full, same month as the payment",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-10-20",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-10-20",
+     "kind": "reversal",
+     "change_cents": 12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 0,
+   "refunded_plus_reversed_cents": 12000,
+   "payment_counts": true
+  },
+  {
+   "case": "E",
+   "name": "E. two partial refunds",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 3000
+    },
+    {
+     "transaction_id": "R2",
+     "kind": "refund_paid",
+     "paid_on": "2026-12-01",
+     "amount_cents": 2000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    },
+    {
+     "paid_on": "2026-12-01",
+     "kind": "refund_paid",
+     "change_cents": 2000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 3000
+    },
+    "2026-12": {
+     "in_cents": 0,
+     "out_cents": 2000
+    }
+   },
+   "kept_cents": 7000,
+   "refunded_plus_reversed_cents": 5000,
+   "payment_counts": true
+  },
+  {
+   "case": "F",
+   "name": "F. refund 30, then a reversal of 120 (more than the payment)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 3000
+    },
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    },
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 9000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 0,
+   "refunded_plus_reversed_cents": 15000,
+   "payment_counts": true
+  },
+  {
+   "case": "G",
+   "name": "G. the same two rows, the reversal's file imported first",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 3000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    },
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 9000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 0,
+   "refunded_plus_reversed_cents": 15000,
+   "payment_counts": true
+  },
+  {
+   "case": "H",
+   "name": "H. reversal in full, returned to zir the next month",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-12-05",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 12000
+    },
+    {
+     "paid_on": "2026-12-05",
+     "kind": "reversal_returned",
+     "change_cents": -12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    },
+    "2026-12": {
+     "in_cents": 12000,
+     "out_cents": 0
+    }
+   },
+   "kept_cents": 12000,
+   "refunded_plus_reversed_cents": 0,
+   "payment_counts": true
+  },
+  {
+   "case": "I",
+   "name": "I. F, then the reversal is returned",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 3000
+    },
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-12-05",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    },
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 9000
+    },
+    {
+     "paid_on": "2026-12-05",
+     "kind": "reversal_returned",
+     "change_cents": -9000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    },
+    "2026-12": {
+     "in_cents": 9000,
+     "out_cents": 0
+    }
+   },
+   "kept_cents": 9000,
+   "refunded_plus_reversed_cents": 3000,
+   "payment_counts": true
+  },
+  {
+   "case": "J",
+   "name": "J. reversal and its return on one day",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "A9",
+     "kind": "reversal_returned",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "Z1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 12000
+    },
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal_returned",
+     "change_cents": -12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 12000,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 12000,
+   "refunded_plus_reversed_cents": 0,
+   "payment_counts": true
+  },
+  {
+   "case": "K",
+   "name": "K. a return with no reversal in the book",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-12-05",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-12-05",
+     "kind": "reversal_returned",
+     "change_cents": 0
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    }
+   },
+   "kept_cents": 12000,
+   "refunded_plus_reversed_cents": 0,
+   "payment_counts": true
+  },
+  {
+   "case": "M",
+   "name": "M. K, then a refund of 30 (the stray return must not swallow it)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-12-05",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-12-20",
+     "amount_cents": 3000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-12-05",
+     "kind": "reversal_returned",
+     "change_cents": 0
+    },
+    {
+     "paid_on": "2026-12-20",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-12": {
+     "in_cents": 0,
+     "out_cents": 3000
+    }
+   },
+   "kept_cents": 9000,
+   "refunded_plus_reversed_cents": 3000,
+   "payment_counts": true
+  },
+  {
+   "case": "N",
+   "name": "N. refund 30, chargeback 90, the chargeback returned (the return must not cancel the refund)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 3000
+    },
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 9000
+    },
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-12-05",
+     "amount_cents": 9000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    },
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 9000
+    },
+    {
+     "paid_on": "2026-12-05",
+     "kind": "reversal_returned",
+     "change_cents": -9000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    },
+    "2026-12": {
+     "in_cents": 9000,
+     "out_cents": 0
+    }
+   },
+   "kept_cents": 9000,
+   "refunded_plus_reversed_cents": 3000,
+   "payment_counts": true
+  },
+  {
+   "case": "O",
+   "name": "O. reversal 50, then 120 returned (a return for more than was reversed)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 5000
+    },
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-12-05",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 5000
+    },
+    {
+     "paid_on": "2026-12-05",
+     "kind": "reversal_returned",
+     "change_cents": -5000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 5000
+    },
+    "2026-12": {
+     "in_cents": 5000,
+     "out_cents": 0
+    }
+   },
+   "kept_cents": 12000,
+   "refunded_plus_reversed_cents": 0,
+   "payment_counts": true
+  },
+  {
+   "case": "P",
+   "name": "P. reversal 120, then a refund of 30 (the refund finds nothing left)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-12-01",
+     "amount_cents": 3000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 12000
+    },
+    {
+     "paid_on": "2026-12-01",
+     "kind": "refund_paid",
+     "change_cents": 0
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 0,
+   "refunded_plus_reversed_cents": 15000,
+   "payment_counts": true
+  },
+  {
+   "case": "Q",
+   "name": "Q. reversal 120, returned 120, reversed again 120",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-12-05",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "V2",
+     "kind": "reversal",
+     "paid_on": "2027-01-10",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal",
+     "change_cents": 12000
+    },
+    {
+     "paid_on": "2026-12-05",
+     "kind": "reversal_returned",
+     "change_cents": -12000
+    },
+    {
+     "paid_on": "2027-01-10",
+     "kind": "reversal",
+     "change_cents": 12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    },
+    "2026-12": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2027-01": {
+     "in_cents": 0,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 0,
+   "refunded_plus_reversed_cents": 12000,
+   "payment_counts": true
+  },
+  {
+   "case": "R",
+   "name": "R. a return dated before its reversal (pins the running floor)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-12-05",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal_returned",
+     "change_cents": 0
+    },
+    {
+     "paid_on": "2026-12-05",
+     "kind": "reversal",
+     "change_cents": 12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-12": {
+     "in_cents": 0,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 0,
+   "refunded_plus_reversed_cents": 12000,
+   "payment_counts": true
+  },
+  {
+   "case": "S",
+   "name": "S. reversal 120 on 11-10; on 11-20 a return of 120 and a refund of 30 (same-day order)",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "V1",
+     "kind": "reversal",
+     "paid_on": "2026-11-10",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "A1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-20",
+     "amount_cents": 3000
+    },
+    {
+     "transaction_id": "W1",
+     "kind": "reversal_returned",
+     "paid_on": "2026-11-20",
+     "amount_cents": 12000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-10",
+     "kind": "reversal",
+     "change_cents": 12000
+    },
+    {
+     "paid_on": "2026-11-20",
+     "kind": "reversal_returned",
+     "change_cents": -12000
+    },
+    {
+     "paid_on": "2026-11-20",
+     "kind": "refund_paid",
+     "change_cents": 3000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 12000,
+     "out_cents": 15000
+    }
+   },
+   "kept_cents": 9000,
+   "refunded_plus_reversed_cents": 3000,
+   "payment_counts": true
+  },
+  {
+   "case": "L",
+   "name": "L. one row for more than the payment",
+   "payment": {
+    "paid_on": "2026-10-03",
+    "amount_cents": 12000
+   },
+   "rows": [
+    {
+     "transaction_id": "R1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 15000
+    }
+   ],
+   "counted": [
+    {
+     "paid_on": "2026-11-12",
+     "kind": "refund_paid",
+     "change_cents": 12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000
+    }
+   },
+   "kept_cents": 0,
+   "refunded_plus_reversed_cents": 15000,
+   "payment_counts": true
+  }
+ ]
+}
