@@ -99,8 +99,9 @@ func TestMarkCancelled_EveryPageCarriesTheMarkAndTheInvoice(t *testing.T) {
 	for i, text := range pages {
 		// pdftotext spaces a slanted line's letters apart, so the mark is
 		// compared with the spaces taken out.
-		if !strings.Contains(strings.ReplaceAll(text, " ", ""), "STORNIERTam24.11.2026") {
-			t.Errorf("page %d has no mark: %.200s", i+1, text)
+		// Twice: the diagonal, and the line in the top margin (#12368).
+		if got := strings.Count(strings.ReplaceAll(text, " ", ""), "STORNIERTam24.11.2026"); got != 2 {
+			t.Errorf("page %d carries the mark's words %d times, not 2: %.200s", i+1, got, text)
 		}
 		// The invoice under the mark is still all there.
 		for _, word := range strings.Fields(storedPages[i]) {
@@ -115,36 +116,113 @@ func TestMarkCancelled_EveryPageCarriesTheMarkAndTheInvoice(t *testing.T) {
 // renderPages rasterises every page with pdftoppm into P6 images.
 func renderPages(t *testing.T, pdf []byte) [][]byte {
 	t.Helper()
+	pages, _ := renderPagesAt(t, pdf, 40)
+	return pages
+}
+
+// renderPagesAt rasterises every page at dpi and returns each page's RGB
+// bytes and its width in pixels.
+func renderPagesAt(t *testing.T, pdf []byte, dpi int) (pages [][]byte, widths []int) {
+	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "m.pdf")
 	if err := os.WriteFile(path, pdf, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("pdftoppm", "-r", "40", path, filepath.Join(dir, "p")).CombinedOutput(); err != nil {
+	if out, err := exec.Command("pdftoppm", "-r", fmt.Sprint(dpi), path, filepath.Join(dir, "p")).CombinedOutput(); err != nil {
 		t.Fatalf("pdftoppm: %v %s", err, out)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "p-*.ppm"))
-	var pages [][]byte
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// P6 <w> <h> <max> then RGB bytes.
-		fields := 0
+		var head []string
 		i := 0
-		for fields < 4 && i < len(b) {
+		for len(head) < 4 && i < len(b) {
 			for i < len(b) && (b[i] == ' ' || b[i] == '\n') {
 				i++
 			}
+			j := i
 			for i < len(b) && b[i] != ' ' && b[i] != '\n' {
 				i++
 			}
-			fields++
+			head = append(head, string(b[j:i]))
 		}
+		w, _ := strconv.Atoi(head[1])
 		pages = append(pages, b[i+1:])
+		widths = append(widths, w)
 	}
-	return pages
+	return pages, widths
+}
+
+// blackInk is the box, in points at 72 dpi, of the black ink in rows
+// [top, bottom) of a page; ok is false when there is none. Black is each
+// channel under 128, the mid-grey cut a one-bit scan makes.
+func blackInk(rgb []byte, width, top, bottom int) (minX, maxX int, ok bool) {
+	minX, maxX = width, -1
+	for y := top; y < bottom; y++ {
+		for x := 0; x < width; x++ {
+			i := (y*width + x) * 3
+			if i+2 >= len(rgb) {
+				break
+			}
+			if rgb[i] < 128 && rgb[i+1] < 128 && rgb[i+2] < 128 {
+				if x < minX {
+					minX = x
+				}
+				if x > maxX {
+					maxX = x
+				}
+			}
+		}
+	}
+	return minX, maxX, maxX >= 0
+}
+
+// The line in the top margin (#12368): black, so a black-and-white scan or a
+// fax keeps it, in the band 36 to 55 pt from the top that the invoice leaves
+// empty, and inside 56 to 399 pt across, clear of the page edge and the logo.
+func TestMarkCancelled_EveryPageCarriesABlackLineInTheTopMargin(t *testing.T) {
+	stored := longInvoice(t)
+	storedPages, widths := renderPagesAt(t, stored, 72)
+	if len(storedPages) < 3 {
+		t.Fatalf("rendered %d pages, want at least 3", len(storedPages))
+	}
+	for n, rgb := range storedPages {
+		if _, _, ok := blackInk(rgb, widths[n], 0, 56); ok {
+			t.Fatalf("page %d of the stored invoice already has ink above 56 pt", n+1)
+		}
+	}
+
+	marked, err := MarkCancelled(stored, "24.11.2026")
+	if err != nil {
+		t.Fatalf("mark: %v", err)
+	}
+	pages, widths := renderPagesAt(t, marked, 72)
+	if len(pages) != len(storedPages) {
+		t.Fatalf("the marked copy has %d pages, the stored PDF %d", len(pages), len(storedPages))
+	}
+	for n, rgb := range pages {
+		w := widths[n]
+		if _, _, ok := blackInk(rgb, w, 0, 36); ok {
+			t.Errorf("page %d: black ink above 36 pt", n+1)
+		}
+		minX, maxX, ok := blackInk(rgb, w, 36, 56)
+		if !ok {
+			t.Errorf("page %d: no black ink between 36 and 55 pt", n+1)
+			continue
+		}
+		if minX < 56 || maxX > 399 {
+			t.Errorf("page %d: the line's ink runs from %d to %d pt across, outside 56 to 399", n+1, minX, maxX)
+		}
+		// Centred on the page's width, to the pixel.
+		if d := (minX + maxX) - (w - 1); d < -2 || d > 2 {
+			t.Errorf("page %d: the line is not centred (%d to %d of %d)", n+1, minX, maxX, w)
+		}
+	}
 }
 
 func near(a, b byte) bool { return a >= b-24 && a <= b+24 }

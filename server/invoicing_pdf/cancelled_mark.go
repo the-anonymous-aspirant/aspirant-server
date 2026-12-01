@@ -19,6 +19,22 @@ const (
 	cancelledMarkAlpha = 0.45
 )
 
+// The line in the top margin (system_3 #12368). The diagonal is a pale red,
+// and a black-and-white scan or a fax at mid grey keeps none of it, nor does a
+// red-lit scanner. So every page also carries the mark's words once more,
+// bold, black and solid, centred in the top margin with their ink between 36
+// and 55 pt from the top edge: a band the invoice never draws in (marginTop
+// is 56; the logo starts at 48, never left of 399).
+const (
+	cancelledLineSize = 14.0
+	// The top of the line's cell. Measured at 288 dpi, a top-aligned 14 pt
+	// cell's ink runs from 0.25 to 10.25 pt below it (the words have no
+	// descender), so at 39 the ink is 39.25 to 49.25 pt from the top edge, as
+	// the design's mock has it (39.2 to 48.8), and 208.5 to 386.25 pt from the
+	// left. That leaves 6.75 pt above a table that continues at 56 pt.
+	cancelledLineTop = 39.0
+)
+
 // CancelledMarkText is the mark's words; day is the Berlin day of the Storno,
 // written as the invoice writes its dates ("24.11.2026").
 func CancelledMarkText(day string) string { return "STORNIERT am " + day }
@@ -73,6 +89,23 @@ func MarkCancelled(stored []byte, day string) (out []byte, err error) {
 			return nil, fmt.Errorf("mark cancelled invoice: page %d: %w", p, err)
 		}
 		pdf.RotateReset()
+	}
+	if err := pdf.SetFont("bold", "", cancelledLineSize); err != nil {
+		return nil, fmt.Errorf("mark cancelled invoice: %w", err)
+	}
+	lineW, err := pdf.MeasureTextWidth(text)
+	if err != nil {
+		return nil, fmt.Errorf("mark cancelled invoice: %w", err)
+	}
+	for p := 1; p <= pages; p++ {
+		if err := pdf.SetPage(p); err != nil {
+			return nil, fmt.Errorf("mark cancelled invoice: page %d: %w", p, err)
+		}
+		pdf.SetTextColor(0, 0, 0)
+		pdf.SetXY(pageW/2-lineW/2, cancelledLineTop)
+		if err := pdf.CellWithOption(&gopdf.Rect{W: lineW, H: cancelledLineSize}, text, gopdf.CellOption{Align: gopdf.Left | gopdf.Top}); err != nil {
+			return nil, fmt.Errorf("mark cancelled invoice: page %d: line: %w", p, err)
+		}
 	}
 	return pdf.GetBytesPdfReturnErr()
 }
