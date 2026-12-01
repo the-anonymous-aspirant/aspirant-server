@@ -98,7 +98,7 @@ func TestExportBookReport_GridShapeGroupedByMonthWithTotals(t *testing.T) {
 	}
 	rows := readClientsCSV(t, w.Body.String()) // same BOM+';' CSV shape, reused reader
 
-	if got, want := rows[0], []string{"Kategorie", "Juli 2026", "August 2026", "Gesamt"}; joinRow(got) != joinRow(want) {
+	if got, want := rows[0], []string{"Kategorie", "Juli 2026 (Monat)", "August 2026 (Monat)", "Gesamt"}; joinRow(got) != joinRow(want) {
 		t.Fatalf("header: got %q want %q", got, want)
 	}
 	if got, want := readBookReportRow(rows, "Einnahmen"), []string{"Einnahmen", "350,00", "0,00", "350,00"}; joinRow(got) != joinRow(want) {
@@ -207,7 +207,7 @@ func TestExportBookReport_OneMonthAmongSeveral(t *testing.T) {
 	}
 	rows := readClientsCSV(t, w.Body.String())
 	for label, want := range map[string][]string{
-		"Kategorie":            {"Kategorie", "Juli 2026", "Gesamt"},
+		"Kategorie":            {"Kategorie", "Juli 2026 (Monat)", "Gesamt"},
 		"Einnahmen":            {"Einnahmen", "350,00", "350,00"},
 		"Material und Zubehör": {"Material und Zubehör", "45,99", "45,99"},
 		// August's travel is not in a July file, but its row stays.
@@ -244,7 +244,7 @@ func TestExportBookReport_AMonthWithNoEntriesKeepsItsColumn(t *testing.T) {
 	seedPayment(t, db, bookReportUser, "incoming", "P1", "2026-07-14", 35000)
 
 	rows := readClientsCSV(t, invoicingDo(bookReportRouter(db), "GET", "/invoicing/export/book-report.csv?month=2026-03", "").Body.String())
-	if got, want := rows[0], []string{"Kategorie", "März 2026", "Gesamt"}; joinRow(got) != joinRow(want) {
+	if got, want := rows[0], []string{"Kategorie", "März 2026 (Monat)", "Gesamt"}; joinRow(got) != joinRow(want) {
 		t.Fatalf("header: got %q want %q", got, want)
 	}
 	for _, label := range []string{"Einnahmen", "Ausgaben gesamt", "Ergebnis"} {
@@ -416,7 +416,7 @@ func TestExportBookReport_CountsOnlyTheSelectedCategories(t *testing.T) {
 	rows, _ := bookReportCSV(t, r)
 
 	// August holds only an uncounted advice expense, so it is not a column.
-	if got, want := rows[0], []string{"Kategorie", "Juli 2026", "Gesamt"}; joinRow(got) != joinRow(want) {
+	if got, want := rows[0], []string{"Kategorie", "Juli 2026 (Monat)", "Gesamt"}; joinRow(got) != joinRow(want) {
 		t.Fatalf("header: got %q want %q", got, want)
 	}
 	if got, want := readBookReportRow(rows, "Einnahmen"), []string{"Einnahmen", "450,00", "450,00"}; joinRow(got) != joinRow(want) {
@@ -467,7 +467,7 @@ func TestExportBookReport_RemovedRowsNeverCount(t *testing.T) {
 	}
 
 	rows, _ = bookReportCSV(t, r)
-	if got, want := rows[0], []string{"Kategorie", "Juli 2026", "Gesamt"}; joinRow(got) != joinRow(want) {
+	if got, want := rows[0], []string{"Kategorie", "Juli 2026 (Monat)", "Gesamt"}; joinRow(got) != joinRow(want) {
 		t.Fatalf("header: got %q want %q", got, want)
 	}
 	if got, want := readBookReportRow(rows, "Einnahmen"), []string{"Einnahmen", "350,00", "350,00"}; joinRow(got) != joinRow(want) {

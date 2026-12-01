@@ -113,11 +113,11 @@ func ExportBookReportHandler(c *gin.Context) {
 		expenseByCategoryMonth[e.Category][m] += e.AmountCents
 	}
 
-	// The months print in German, "Juli 2026" (system_3 #12414, §3.178); the
-	// sums stay keyed by "2006-01".
+	// The months print in German as "Juli 2026 (Monat)", which stays text
+	// in Calc (system_3 #12414, §3.178); the sums stay keyed by "2006-01".
 	header := []string{"Kategorie"}
 	for _, m := range months {
-		header = append(header, germanMonth(m))
+		header = append(header, csvMonthHead(m))
 	}
 	header = append(header, "Gesamt")
 

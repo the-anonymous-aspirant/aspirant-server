@@ -165,7 +165,7 @@ func TestExportBookReport_RowsInAnotherCurrencyAreNotCounted(t *testing.T) {
 
 	rows, _ := bookReportCSV(t, r)
 	want := [][]string{
-		{"Kategorie", "Juli 2026", "Gesamt"},
+		{"Kategorie", "Juli 2026 (Monat)", "Gesamt"},
 		{"Einnahmen", "350,00", "350,00"},
 	}
 	for i, w := range want {

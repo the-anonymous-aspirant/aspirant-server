@@ -300,7 +300,7 @@ func TestFileWords_NoStoredOrEnglishWordInAnyFile(t *testing.T) {
 	if fault := fileNameFault(name); fault != "" || !strings.HasPrefix(name, "Auswertung-nur-arbeit-") {
 		t.Errorf("report file name %q: %s", name, fault)
 	}
-	if got := strings.Join(report[0], "|"); got != "Kategorie|Juli 2026|August 2026|Gesamt" {
+	if got := strings.Join(report[0], "|"); got != "Kategorie|Juli 2026 (Monat)|August 2026 (Monat)|Gesamt" {
 		t.Errorf("report header: %s", got)
 	}
 	gesamt := func(label string) string {
@@ -511,5 +511,21 @@ func TestFileWords_CancelLateInTheBerlinDay(t *testing.T) {
 	rows := readClientsCSV(t, invoicingDo(f.r, "GET", "/invoicing/export/invoices.csv", "").Body.String())
 	if len(rows) != 2 || rows[1][12] != "21.10.2026" {
 		t.Errorf("Storniert am: %q", rows)
+	}
+}
+
+// The bookkeeping CSV's month heads read "Juli 2026 (Monat)": the bare
+// "Juli 2026" turns into a date in German Calc (design ack c82203 on system_3
+// #12414). A key that does not parse is printed as given.
+func TestFileWords_CSVMonthHead(t *testing.T) {
+	for key, want := range map[string]string{
+		"2026-07": "Juli 2026 (Monat)",
+		"2026-03": "März 2026 (Monat)",
+		"2026-12": "Dezember 2026 (Monat)",
+		"bad":     "bad",
+	} {
+		if got := csvMonthHead(key); got != want {
+			t.Errorf("csvMonthHead(%q) = %q, want %q", key, got, want)
+		}
 	}
 }

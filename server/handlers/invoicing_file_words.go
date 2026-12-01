@@ -103,3 +103,15 @@ func germanMonth(key string) string {
 	}
 	return germanMonthNames[t.Month()-1] + " " + t.Format("2006")
 }
+
+// csvMonthHead prints a month column's head in the bookkeeping CSV as
+// "Juli 2026 (Monat)". A bare "Juli 2026" turns into a date in German Calc
+// when "Detect special numbers" is on; this form stays text under both
+// settings (measured on system_3 #12414, design ack c82203). A key that does
+// not parse is printed as given.
+func csvMonthHead(key string) string {
+	if _, err := time.Parse("2006-01", key); err != nil {
+		return key
+	}
+	return germanMonth(key) + " (Monat)"
+}
