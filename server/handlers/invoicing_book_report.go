@@ -31,14 +31,15 @@ import (
 // count (the list reads leave them out). So under Work only, income no longer
 // includes payments marked Gift, Loan, Refund, Other or Uncategorised: a
 // stated change to the report (c65404). The file is named after the
-// selection, e.g. book-report-work-only-2026-11-11-1430.csv.
+// selection, e.g. Auswertung-nur-arbeit-2026-11-11-1430.csv (system_3 #12414,
+// §3.178: German for every exported file).
 //
 // One month alone (system_3 #11634, #11497 item 12; operator c70883 on
 // #10985): with ?month=YYYY-MM only the entries paid in that month are
 // counted. The rows are the same; the columns are that month and Gesamt, and
 // the month's column is there even when nothing was counted in it, so the
 // file always says which month it is for. The file is then named
-// book-report-<selection>-month-YYYY-MM-<stamp>.csv. Without the parameter
+// Auswertung-<selection>-monat-YYYY-MM-<stamp>.csv. Without the parameter
 // nothing changes. A month that is not a calendar month written YYYY-MM is
 // refused before anything is read, and no export is recorded.
 func ExportBookReportHandler(c *gin.Context) {
@@ -112,10 +113,19 @@ func ExportBookReportHandler(c *gin.Context) {
 		expenseByCategoryMonth[e.Category][m] += e.AmountCents
 	}
 
-	header := append([]string{"Kategorie"}, months...)
+	// The months print in German as "Juli 2026 (Monat)", which stays text
+	// in Calc (system_3 #12414, §3.178); the sums stay keyed by "2006-01".
+	header := []string{"Kategorie"}
+	for _, m := range months {
+		header = append(header, csvMonthHead(m))
+	}
 	header = append(header, "Gesamt")
 
-	rows := [][]string{bookReportRow("Einnahmen", months, incomeByMonth)}
+	// A row the app names reads "<word> (vorgegeben)" when one of zir own
+	// categories has that name (§3.178 Decision 3).
+	appWords := newAppWordsInFile(categories)
+
+	rows := [][]string{bookReportRow(appWords.label("Einnahmen"), months, incomeByMonth)}
 
 	totalExpenseByMonth := map[string]int64{}
 	for _, cat := range categories {
@@ -123,18 +133,22 @@ func ExportBookReportHandler(c *gin.Context) {
 			continue
 		}
 		byMonth := expenseByCategoryMonth[cat.Name]
-		rows = append(rows, bookReportRow(cat.Name, months, byMonth))
+		label := cat.Name
+		if data_models.IsStarterExpenseCategory(cat.Name) {
+			label = appWords.label(expenseCategoryFileWord(cat.Name))
+		}
+		rows = append(rows, bookReportRow(label, months, byMonth))
 		for _, m := range months {
 			totalExpenseByMonth[m] += byMonth[m]
 		}
 	}
-	rows = append(rows, bookReportRow("Ausgaben gesamt", months, totalExpenseByMonth))
+	rows = append(rows, bookReportRow(appWords.label("Ausgaben gesamt"), months, totalExpenseByMonth))
 
 	resultByMonth := map[string]int64{}
 	for _, m := range months {
 		resultByMonth[m] = incomeByMonth[m] - totalExpenseByMonth[m]
 	}
-	rows = append(rows, bookReportRow("Ergebnis", months, resultByMonth))
+	rows = append(rows, bookReportRow(appWords.label("Ergebnis"), months, resultByMonth))
 	if line := notCountedLine(leftOut); line != "" {
 		row := make([]string, len(header))
 		row[0] = line
@@ -147,10 +161,10 @@ func ExportBookReportHandler(c *gin.Context) {
 		return
 	}
 	name := bookSelectionFileName(selection, presets)
-	fileName := "book-report-" + name
+	fileName := "Auswertung-" + name
 	details := gin.H{"kind": "book_report_csv", "months": len(months), "selection": name}
 	if month != "" {
-		fileName += "-month-" + month
+		fileName += "-monat-" + month
 		details["month"] = month
 	}
 	serveCSV(c, db, exportFilename(fileName, "csv"), content, details)
@@ -206,27 +220,53 @@ func bookCountsExpense(b data_models.BookCounting, category string) bool {
 	return false
 }
 
-// bookSelectionFileName names the selection for the report's file name, the
-// way the Book's select names it (§3.143 Decisions 7 and 8): "work-only", zir
-// preset's name ("jobcenter"), either with "-changed" when the ticks differ
-// from it, or "custom" when the selection names no preset (ze deleted the
-// one it came from). The result is lowercase ASCII letters, digits and '-'
-// only, so it is safe inside the Content-Disposition header's quotes.
+// bookSelectionFileName names the selection for the report's file name
+// (§3.143 Decisions 7 and 8; in German since system_3 #12414, §3.178):
+//   - the built-in Work only, found by its id, never its name: "nur-arbeit";
+//   - zir preset: the slug of zir name ("jobcenter"), or "auswahl-<id>" when
+//     the name leaves no slug;
+//   - either one with "-geaendert" when the ticks differ from it;
+//   - no preset (ze deleted the one it came from): "eigene-auswahl".
+//
+// When one of zir presets has the slug "nur-arbeit" or "eigene-auswahl", the
+// built-in's name reads "nur-arbeit-vorgegeben" or "eigene-auswahl-vorgegeben"
+// ("-vorgegeben" before "-geaendert"), so the two never share a name. A preset
+// is compared with these two names only. The result is lowercase ASCII
+// letters, digits and '-' only, so it is safe inside the Content-Disposition
+// header's quotes.
 func bookSelectionFileName(s bookSelectionView, presets []bookPresetView) string {
-	name := ""
+	const workOnly, custom, builtinMark = "nur-arbeit", "eigene-auswahl", "-vorgegeben"
+	ownSlugs := map[string]bool{}
 	for _, p := range presets {
-		if p.ID == s.Preset {
+		if !p.Builtin {
+			ownSlugs[fileNameSlug(p.Name)] = true
+		}
+	}
+	name := ""
+	if s.Preset == data_models.BookPresetWorkOnly {
+		name = workOnly
+		if ownSlugs[workOnly] {
+			name += builtinMark
+		}
+	} else {
+		for _, p := range presets {
+			if p.Builtin || p.ID != s.Preset {
+				continue
+			}
 			name = fileNameSlug(p.Name)
 			if name == "" {
-				name = "preset-" + p.ID
+				name = "auswahl-" + p.ID
 			}
 		}
 	}
 	if name == "" {
-		return "custom"
+		if ownSlugs[custom] {
+			return custom + builtinMark
+		}
+		return custom
 	}
 	if s.Changed {
-		name += "-changed"
+		name += "-geaendert"
 	}
 	return name
 }
@@ -315,7 +355,8 @@ func euroRowsOnly(payments []data_models.InvoicingPayment, expenses []data_model
 
 // notCountedLine is the report's last row when rows were left out, e.g.
 // "Nicht enthalten: 2 Einträge in anderer Währung (USD)" (design ruling on
-// #12258), or "" when none were.
+// #12258), or with two or more currencies "Nicht enthalten: 3 Einträge in
+// anderen Währungen (GBP, USD)" (system_3 #12414, §3.178); "" when none were.
 func notCountedLine(leftOut map[string]int) string {
 	n := 0
 	codes := make([]string, 0, len(leftOut))
@@ -331,5 +372,9 @@ func notCountedLine(leftOut map[string]int) string {
 	if n == 1 {
 		entries = "Eintrag"
 	}
-	return fmt.Sprintf("Nicht enthalten: %d %s in anderer Währung (%s)", n, entries, strings.Join(codes, ", "))
+	currencies := "anderer Währung"
+	if len(codes) > 1 {
+		currencies = "anderen Währungen"
+	}
+	return fmt.Sprintf("Nicht enthalten: %d %s in %s (%s)", n, entries, currencies, strings.Join(codes, ", "))
 }

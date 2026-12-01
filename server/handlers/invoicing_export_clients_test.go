@@ -81,8 +81,8 @@ func TestExportClientsCSV_HeaderRowsAndOrder(t *testing.T) {
 	want := [][]string{
 		{"Name", "Adresse", "E-Mail", "PayPal-E-Mail", "Telefon", "Instagram", "Telegram", "Angelegt am", "Geändert am"},
 		// Name order; Berlin time; address lines joined; a "+" phone is kept as text.
-		{"Anna Example", "", "", "anna@pay.test", "", "", "", "2026-11-05 15:07", "2026-11-05 15:07"},
-		{"Zora Beispiel", "Weg 1, 10115 Berlin", "zora@example.test", "", "'+49 30 1234567", "https://www.instagram.com/zora/", "https://t.me/zora_b", "2026-07-01 10:00", "2026-11-05 15:07"},
+		{"Anna Example", "", "", "anna@pay.test", "", "", "", "05.11.2026 15:07", "05.11.2026 15:07"},
+		{"Zora Beispiel", "Weg 1, 10115 Berlin", "zora@example.test", "", "'+49 30 1234567", "https://www.instagram.com/zora/", "https://t.me/zora_b", "01.07.2026 10:00", "05.11.2026 15:07"},
 	}
 	if len(rows) != len(want) {
 		t.Fatalf("rows: got %d, want %d: %q", len(rows), len(want), rows)

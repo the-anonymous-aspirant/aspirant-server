@@ -204,11 +204,11 @@ func TestExport_AllInvoicesCSV(t *testing.T) {
 		t.Fatalf("rows: %d, want header + 3", len(rows))
 	}
 	first := rows[1]
-	if first[0] != "2026-001" || first[1] != "issued" || first[2] != "2026-10-21" || first[5] != "Galerie Nord" ||
+	if first[0] != "2026-001" || first[1] != "ausgestellt" || first[2] != "21.10.2026" || first[5] != "Galerie Nord" ||
 		first[6] != "Nordweg 2, 13353 Berlin" || first[9] != "100,00" || first[10] != "EUR" || first[11] != "TX1" {
 		t.Errorf("first row: %v", first)
 	}
-	if rows[2][1] != "cancelled" || rows[2][13] != "Storno" || rows[2][12] == "" {
+	if rows[2][1] != "storniert" || rows[2][13] != "Storno" || rows[2][12] == "" {
 		t.Errorf("cancelled row: %v", rows[2])
 	}
 	events, _ := data_models.ListInvoicingAuditEvents(f.db, invoiceFixtureUser, "export", 0)

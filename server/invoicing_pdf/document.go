@@ -32,6 +32,12 @@ const (
 	// A payment whose method is not known ends at the date (system_3
 	// #12257): a source name is never printed as a method.
 	paymentReceivedLineNoMethod = "Zahlung erhalten am %s"
+	// A cash payment reads "in bar", not "per Bar"; a payment of method
+	// Other prints no method word, with its reference when it has one
+	// (system_3 #12414, §3.178). Only invoices issued after that build print
+	// these: a stored PDF is never drawn again.
+	paymentReceivedLineCash = "Zahlung erhalten am %s in bar"
+	paymentReferenceSuffix  = " (Transaktions-ID: %s)"
 )
 
 // Field labels. These name the §14 UStG fields; they carry no legal claim.
@@ -201,6 +207,17 @@ func Build(in Input) (Document, error) {
 	for _, p := range in.Payments {
 		method, ref := p.MethodLabel(), p.PrintedReference()
 		switch {
+		case p.IsManual() && (p.Method == "cash" || p.Method == "other"):
+			// PaymentMethodLabels stays the method vocabulary other code
+			// checks against; only the printed line changes here.
+			line := fmt.Sprintf(paymentReceivedLineNoMethod, FormatDate(p.PaidOn))
+			if p.Method == "cash" {
+				line = fmt.Sprintf(paymentReceivedLineCash, FormatDate(p.PaidOn))
+			}
+			if ref != "" {
+				line += fmt.Sprintf(paymentReferenceSuffix, ref)
+			}
+			doc.Notes = append(doc.Notes, line)
 		case method == "":
 			doc.Notes = append(doc.Notes, fmt.Sprintf(paymentReceivedLineNoMethod, FormatDate(p.PaidOn)))
 		case ref != "":

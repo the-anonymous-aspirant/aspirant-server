@@ -202,13 +202,13 @@ func TestBuild_ManualPaymentLines(t *testing.T) {
 	got := notes(d)
 	for _, want := range []string{
 		"Zahlung erhalten am 14.07.2026 per Banküberweisung (Transaktions-ID: RE-2026-17)",
-		"Zahlung erhalten am 20.07.2026 per Bar\n",
+		"Zahlung erhalten am 20.07.2026 in bar\n",
 	} {
 		if !strings.Contains(got+"\n", want) {
 			t.Errorf("missing %q in %q", want, got)
 		}
 	}
-	if strings.Contains(got, "M-") || strings.Contains(got, "per Bar (") {
+	if strings.Contains(got, "M-") || strings.Contains(got, "in bar (") {
 		t.Errorf("internal id or an empty reference printed: %q", got)
 	}
 }
@@ -284,13 +284,57 @@ func TestBuild_N26PaymentPrintsBankTransferAndNoDerivedID(t *testing.T) {
 		"Zahlung erhalten am 03.10.2026 per Banküberweisung (Transaktions-ID: a1b2c3d4-0000-4000-8000-000000000001)",
 		"Zahlung erhalten am 04.10.2026 per PayPal (Transaktions-ID: 1AA11111AA1111111)",
 		"Zahlung erhalten am 05.10.2026 per Banküberweisung (Transaktions-ID: RE-2026-17)",
-		"Zahlung erhalten am 06.10.2026 per Bar",
+		"Zahlung erhalten am 06.10.2026 in bar",
 		"Zahlung erhalten am 07.10.2026",
 	}
 	if notes(d) != strings.Join(want, "\n") {
 		t.Errorf("payment lines:\n got: %q\nwant: %q", d.Notes, want)
 	}
 	for _, bad := range []string{"csv-", "stmt-", "M-000", "per n26", "invented-bank"} {
+		if strings.Contains(notes(d), bad) {
+			t.Errorf("the notes print %q: %q", bad, d.Notes)
+		}
+	}
+}
+
+// system_3 #12414 (§3.178): cash reads "in bar", Other prints no method word,
+// and each keeps its reference when it has one. Bank transfer, PayPal and
+// Stripe print as before. "per Bar" and "per Sonstige" are never printed.
+func TestBuild_EveryMethodWithAndWithoutAReference(t *testing.T) {
+	on := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, time.UTC) }
+	manual := func(d int, method, ref string) data_models.InvoicingPayment {
+		return data_models.InvoicingPayment{Source: "manual", Entry: data_models.PaymentEntryManual,
+			TransactionID: fmt.Sprintf("M-%016d", d), Method: method, Reference: ref, PaidOn: on(d)}
+	}
+	in := issuedInput(true)
+	in.Payments = []data_models.InvoicingPayment{
+		manual(1, "bank_transfer", "RE-1"), manual(2, "bank_transfer", ""),
+		manual(3, "paypal", "PP-1"), manual(4, "paypal", ""),
+		manual(5, "stripe", "ch_1"), manual(6, "stripe", ""),
+		manual(7, "cash", "Q-7"), manual(8, "cash", ""),
+		manual(9, "other", "TX-9"), manual(10, "other", ""),
+	}
+	d, err := Build(in)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	want := []string{
+		"Es gilt die Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG.",
+		"Zahlung erhalten am 01.11.2026 per Banküberweisung (Transaktions-ID: RE-1)",
+		"Zahlung erhalten am 02.11.2026 per Banküberweisung",
+		"Zahlung erhalten am 03.11.2026 per PayPal (Transaktions-ID: PP-1)",
+		"Zahlung erhalten am 04.11.2026 per PayPal",
+		"Zahlung erhalten am 05.11.2026 per Stripe (Transaktions-ID: ch_1)",
+		"Zahlung erhalten am 06.11.2026 per Stripe",
+		"Zahlung erhalten am 07.11.2026 in bar (Transaktions-ID: Q-7)",
+		"Zahlung erhalten am 08.11.2026 in bar",
+		"Zahlung erhalten am 09.11.2026 (Transaktions-ID: TX-9)",
+		"Zahlung erhalten am 10.11.2026",
+	}
+	if notes(d) != strings.Join(want, "\n") {
+		t.Errorf("payment lines:\n got: %q\nwant: %q", d.Notes, want)
+	}
+	for _, bad := range []string{"per Bar", "per Sonstige", "M-0"} {
 		if strings.Contains(notes(d), bad) {
 			t.Errorf("the notes print %q: %q", bad, d.Notes)
 		}
