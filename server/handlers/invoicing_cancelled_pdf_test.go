@@ -116,7 +116,7 @@ func TestCancelledInvoiceCSV_StorniertAmIsTheBerlinDay(t *testing.T) {
 			row = line
 		}
 	}
-	if !strings.Contains(row, ";2026-10-22;wrong amount") {
-		t.Errorf("Storniert am is not the Berlin day 2026-10-22: %s", row)
+	if !strings.Contains(row, ";22.10.2026;wrong amount") {
+		t.Errorf("Storniert am is not the Berlin day 22.10.2026: %s", row)
 	}
 }

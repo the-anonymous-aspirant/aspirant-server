@@ -284,7 +284,7 @@ func TestInvoicingExpenseReceipt_ServingHeaders(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET: %d", w.Code)
 	}
-	want := fmt.Sprintf(`attachment; filename="receipt-%d.png"`, e.ID)
+	want := fmt.Sprintf(`attachment; filename="Beleg-%d.png"`, e.ID)
 	if got := w.Header().Get("Content-Disposition"); got != want {
 		t.Errorf("Content-Disposition = %q, want %q", got, want)
 	}

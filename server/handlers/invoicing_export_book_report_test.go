@@ -93,25 +93,25 @@ func TestExportBookReport_GridShapeGroupedByMonthWithTotals(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("export: %d %s", w.Code, w.Body.String())
 	}
-	if cd := w.Header().Get("Content-Disposition"); cd != `attachment; filename="book-report-work-only-2026-11-06-1049.csv"` {
+	if cd := w.Header().Get("Content-Disposition"); cd != `attachment; filename="Auswertung-nur-arbeit-2026-11-06-1049.csv"` {
 		t.Errorf("disposition %q", cd)
 	}
 	rows := readClientsCSV(t, w.Body.String()) // same BOM+';' CSV shape, reused reader
 
-	if got, want := rows[0], []string{"Kategorie", "2026-07", "2026-08", "Gesamt"}; joinRow(got) != joinRow(want) {
+	if got, want := rows[0], []string{"Kategorie", "Juli 2026", "August 2026", "Gesamt"}; joinRow(got) != joinRow(want) {
 		t.Fatalf("header: got %q want %q", got, want)
 	}
 	if got, want := readBookReportRow(rows, "Einnahmen"), []string{"Einnahmen", "350,00", "0,00", "350,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("Einnahmen: got %q want %q", got, want)
 	}
-	if got, want := readBookReportRow(rows, "materials and supplies"), []string{"materials and supplies", "45,99", "0,00", "45,99"}; joinRow(got) != joinRow(want) {
+	if got, want := readBookReportRow(rows, "Material und Zubehör"), []string{"Material und Zubehör", "45,99", "0,00", "45,99"}; joinRow(got) != joinRow(want) {
 		t.Errorf("materials row: got %q want %q", got, want)
 	}
-	if got, want := readBookReportRow(rows, "travel"), []string{"travel", "0,00", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
+	if got, want := readBookReportRow(rows, "Reisekosten"), []string{"Reisekosten", "0,00", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("travel row: got %q want %q", got, want)
 	}
 	// A starter category with no entries at all still gets its own all-zero row.
-	if got, want := readBookReportRow(rows, "advice"), []string{"advice", "0,00", "0,00", "0,00"}; joinRow(got) != joinRow(want) {
+	if got, want := readBookReportRow(rows, "Beratung"), []string{"Beratung", "0,00", "0,00", "0,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("advice row: got %q want %q", got, want)
 	}
 	if got, want := readBookReportRow(rows, "Ausgaben gesamt"), []string{"Ausgaben gesamt", "45,99", "10,00", "55,99"}; joinRow(got) != joinRow(want) {
@@ -202,16 +202,16 @@ func TestExportBookReport_OneMonthAmongSeveral(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("export: %d %s", w.Code, w.Body.String())
 	}
-	if cd := w.Header().Get("Content-Disposition"); cd != `attachment; filename="book-report-work-only-month-2026-07-2026-11-06-1049.csv"` {
+	if cd := w.Header().Get("Content-Disposition"); cd != `attachment; filename="Auswertung-nur-arbeit-monat-2026-07-2026-11-06-1049.csv"` {
 		t.Errorf("disposition %q", cd)
 	}
 	rows := readClientsCSV(t, w.Body.String())
 	for label, want := range map[string][]string{
-		"Kategorie":              {"Kategorie", "2026-07", "Gesamt"},
-		"Einnahmen":              {"Einnahmen", "350,00", "350,00"},
-		"materials and supplies": {"materials and supplies", "45,99", "45,99"},
+		"Kategorie":            {"Kategorie", "Juli 2026", "Gesamt"},
+		"Einnahmen":            {"Einnahmen", "350,00", "350,00"},
+		"Material und Zubehör": {"Material und Zubehör", "45,99", "45,99"},
 		// August's travel is not in a July file, but its row stays.
-		"travel":          {"travel", "0,00", "0,00"},
+		"Reisekosten":     {"Reisekosten", "0,00", "0,00"},
 		"Ausgaben gesamt": {"Ausgaben gesamt", "45,99", "45,99"},
 		"Ergebnis":        {"Ergebnis", "304,01", "304,01"},
 	} {
@@ -244,7 +244,7 @@ func TestExportBookReport_AMonthWithNoEntriesKeepsItsColumn(t *testing.T) {
 	seedPayment(t, db, bookReportUser, "incoming", "P1", "2026-07-14", 35000)
 
 	rows := readClientsCSV(t, invoicingDo(bookReportRouter(db), "GET", "/invoicing/export/book-report.csv?month=2026-03", "").Body.String())
-	if got, want := rows[0], []string{"Kategorie", "2026-03", "Gesamt"}; joinRow(got) != joinRow(want) {
+	if got, want := rows[0], []string{"Kategorie", "März 2026", "Gesamt"}; joinRow(got) != joinRow(want) {
 		t.Fatalf("header: got %q want %q", got, want)
 	}
 	for _, label := range []string{"Einnahmen", "Ausgaben gesamt", "Ergebnis"} {
@@ -327,7 +327,7 @@ func TestExportBookReport_OwnerIsolation(t *testing.T) {
 	if got, want := readBookReportRow(rows, "Einnahmen"), []string{"Einnahmen", "350,00", "350,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("Einnahmen leaked another owner's payment: got %q want %q", got, want)
 	}
-	if got, want := readBookReportRow(rows, "travel"), []string{"travel", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
+	if got, want := readBookReportRow(rows, "Reisekosten"), []string{"Reisekosten", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("travel leaked another owner's expense: got %q want %q", got, want)
 	}
 }
@@ -416,17 +416,17 @@ func TestExportBookReport_CountsOnlyTheSelectedCategories(t *testing.T) {
 	rows, _ := bookReportCSV(t, r)
 
 	// August holds only an uncounted advice expense, so it is not a column.
-	if got, want := rows[0], []string{"Kategorie", "2026-07", "Gesamt"}; joinRow(got) != joinRow(want) {
+	if got, want := rows[0], []string{"Kategorie", "Juli 2026", "Gesamt"}; joinRow(got) != joinRow(want) {
 		t.Fatalf("header: got %q want %q", got, want)
 	}
 	if got, want := readBookReportRow(rows, "Einnahmen"), []string{"Einnahmen", "450,00", "450,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("Einnahmen: got %q want %q", got, want)
 	}
-	if got, want := readBookReportRow(rows, "travel"), []string{"travel", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
+	if got, want := readBookReportRow(rows, "Reisekosten"), []string{"Reisekosten", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("travel: got %q want %q", got, want)
 	}
 	// An expense category ze did not tick is not a row of the report.
-	if got := readBookReportRow(rows, "advice"); got != nil {
+	if got := readBookReportRow(rows, "Beratung"); got != nil {
 		t.Errorf("an uncounted category is a row: %q", got)
 	}
 	if got, want := readBookReportRow(rows, "Ausgaben gesamt"), []string{"Ausgaben gesamt", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
@@ -467,13 +467,13 @@ func TestExportBookReport_RemovedRowsNeverCount(t *testing.T) {
 	}
 
 	rows, _ = bookReportCSV(t, r)
-	if got, want := rows[0], []string{"Kategorie", "2026-07", "Gesamt"}; joinRow(got) != joinRow(want) {
+	if got, want := rows[0], []string{"Kategorie", "Juli 2026", "Gesamt"}; joinRow(got) != joinRow(want) {
 		t.Fatalf("header: got %q want %q", got, want)
 	}
 	if got, want := readBookReportRow(rows, "Einnahmen"), []string{"Einnahmen", "350,00", "350,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("Einnahmen: got %q want %q", got, want)
 	}
-	if got, want := readBookReportRow(rows, "travel"), []string{"travel", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
+	if got, want := readBookReportRow(rows, "Reisekosten"), []string{"Reisekosten", "10,00", "10,00"}; joinRow(got) != joinRow(want) {
 		t.Errorf("travel: got %q want %q", got, want)
 	}
 }
@@ -490,23 +490,23 @@ func TestExportBookReport_FileIsNamedAfterTheSelection(t *testing.T) {
 	}
 	const stamp = "-2026-11-06-1049.csv\""
 
-	if got, want := name(), `attachment; filename="book-report-work-only`+stamp; got != want {
+	if got, want := name(), `attachment; filename="Auswertung-nur-arbeit`+stamp; got != want {
 		t.Errorf("built-in: %q want %q", got, want)
 	}
 
 	id := createBookPreset(t, r, `{"name":"Jobcenter Süd","income":["paid_work","gift"],"expense_all":false,"expense":["travel"]}`)
 	putBookSelection(t, r, `{"income":["paid_work","gift"],"expense_all":false,"expense":["travel"],"preset":"`+id+`"}`)
-	if got, want := name(), `attachment; filename="book-report-jobcenter-sued`+stamp; got != want {
+	if got, want := name(), `attachment; filename="Auswertung-jobcenter-sued`+stamp; got != want {
 		t.Errorf("named preset: %q want %q", got, want)
 	}
 
 	// A changed tick: "Jobcenter Süd (changed)".
 	putBookSelection(t, r, `{"income":["paid_work"],"expense_all":false,"expense":["travel"],"preset":"`+id+`"}`)
-	if got, want := name(), `attachment; filename="book-report-jobcenter-sued-changed`+stamp; got != want {
+	if got, want := name(), `attachment; filename="Auswertung-jobcenter-sued-geaendert`+stamp; got != want {
 		t.Errorf("changed preset: %q want %q", got, want)
 	}
 	putBookSelection(t, r, `{"income":["paid_work","gift"],"expense_all":false,"expense":[],"preset":"work_only"}`)
-	if got, want := name(), `attachment; filename="book-report-work-only-changed`+stamp; got != want {
+	if got, want := name(), `attachment; filename="Auswertung-nur-arbeit-geaendert`+stamp; got != want {
 		t.Errorf("changed Work only: %q want %q", got, want)
 	}
 
@@ -515,14 +515,14 @@ func TestExportBookReport_FileIsNamedAfterTheSelection(t *testing.T) {
 	if code, _, _, raw := bookCall(t, r, "DELETE", "/invoicing/book/presets/"+id, ""); code != http.StatusOK {
 		t.Fatalf("delete preset: %d %s", code, raw)
 	}
-	if got, want := name(), `attachment; filename="book-report-custom`+stamp; got != want {
+	if got, want := name(), `attachment; filename="Auswertung-eigene-auswahl`+stamp; got != want {
 		t.Errorf("no preset: %q want %q", got, want)
 	}
 
 	// A name with no ASCII letter or digit falls back to the preset's id.
 	id = createBookPreset(t, r, `{"name":"Работа","income":["paid_work"],"expense_all":false,"expense":["travel"]}`)
 	putBookSelection(t, r, `{"income":["paid_work"],"expense_all":false,"expense":["travel"],"preset":"`+id+`"}`)
-	if got, want := name(), `attachment; filename="book-report-preset-`+id+stamp; got != want {
+	if got, want := name(), `attachment; filename="Auswertung-auswahl-`+id+stamp; got != want {
 		t.Errorf("non-ASCII name: %q want %q", got, want)
 	}
 }
@@ -553,7 +553,7 @@ func TestExportBookReport_AuditNamesTheSelection(t *testing.T) {
 	if err := json.Unmarshal([]byte(ev.Details), &details); err != nil {
 		t.Fatalf("details: %v (%q)", err, ev.Details)
 	}
-	if details["selection"] != "work-only" {
+	if details["selection"] != "nur-arbeit" {
 		t.Errorf("audit selection: %v", details)
 	}
 }

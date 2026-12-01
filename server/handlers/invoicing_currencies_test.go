@@ -165,7 +165,7 @@ func TestExportBookReport_RowsInAnotherCurrencyAreNotCounted(t *testing.T) {
 
 	rows, _ := bookReportCSV(t, r)
 	want := [][]string{
-		{"Kategorie", "2026-07", "Gesamt"},
+		{"Kategorie", "Juli 2026", "Gesamt"},
 		{"Einnahmen", "350,00", "350,00"},
 	}
 	for i, w := range want {
@@ -173,7 +173,7 @@ func TestExportBookReport_RowsInAnotherCurrencyAreNotCounted(t *testing.T) {
 			t.Errorf("row %d: got %q want %q", i, rows[i], w)
 		}
 	}
-	if got := readBookReportRow(rows, "materials and supplies"); joinRow(got) != "materials and supplies|45,99|45,99" {
+	if got := readBookReportRow(rows, "Material und Zubehör"); joinRow(got) != "Material und Zubehör|45,99|45,99" {
 		t.Errorf("materials: %q", got)
 	}
 	if got := readBookReportRow(rows, "Ergebnis"); joinRow(got) != "Ergebnis|304,01|304,01" {
@@ -193,7 +193,7 @@ func TestExportBookReport_RowsInAnotherCurrencyAreNotCounted(t *testing.T) {
 	if rows := month("2026-07"); joinRow(rows[len(rows)-1]) != "Nicht enthalten: 1 Eintrag in anderer Währung (USD)||" {
 		t.Errorf("July's last row: %q", rows[len(rows)-1])
 	}
-	if rows := month("2026-08"); joinRow(readBookReportRow(rows, "materials and supplies")) != "materials and supplies|0,00|0,00" ||
+	if rows := month("2026-08"); joinRow(readBookReportRow(rows, "Material und Zubehör")) != "Material und Zubehör|0,00|0,00" ||
 		joinRow(rows[len(rows)-1]) != "Nicht enthalten: 1 Eintrag in anderer Währung (USD)||" {
 		t.Errorf("August: %q", rows)
 	}

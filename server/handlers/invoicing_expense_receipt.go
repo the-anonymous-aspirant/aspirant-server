@@ -57,7 +57,7 @@ func receiptDownloadFilename(expenseID uint, contentType string) string {
 	if ext == "" {
 		ext = "bin"
 	}
-	return fmt.Sprintf("receipt-%d.%s", expenseID, ext)
+	return fmt.Sprintf("Beleg-%d.%s", expenseID, ext)
 }
 
 func expenseIDParam(c *gin.Context) (uint, bool) {

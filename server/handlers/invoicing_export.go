@@ -50,11 +50,15 @@ func csvMoney(cents int64) string {
 	return fmt.Sprintf("%s%d,%02d", sign, cents/100, cents%100)
 }
 
+// csvDayLayout is a file's day, TT.MM.JJJJ: "03.11.2026" (system_3 #12414,
+// §3.178). A German spreadsheet reads it as a date. The API keeps ISO days.
+const csvDayLayout = "02.01.2006"
+
 func csvDate(t *time.Time) string {
 	if t == nil {
 		return ""
 	}
-	return t.Format(invoicingDateLayout)
+	return t.Format(csvDayLayout)
 }
 
 // csvBerlinDay writes a stored UTC moment as its Berlin day, in the CSV's
@@ -63,7 +67,7 @@ func csvBerlinDay(t *time.Time) string {
 	if t == nil {
 		return ""
 	}
-	return berlinDay(*t).Format(invoicingDateLayout)
+	return berlinDay(*t).Format(csvDayLayout)
 }
 
 // writeCSV renders rows as a German-Excel-friendly CSV: UTF-8 BOM, ';'
@@ -194,7 +198,7 @@ func invoiceCSVRow(db *gorm.DB, owner uint, inv data_models.InvoicingInvoice) ([
 		number = *inv.InvoiceNumber
 	}
 	return []string{
-		spreadsheetSafe(number), inv.Status, csvDate(inv.IssueDate), csvDate(inv.ServiceDateFrom), csvDate(inv.ServiceDateTo),
+		spreadsheetSafe(number), invoiceStatusFileWord(inv.Status), csvDate(inv.IssueDate), csvDate(inv.ServiceDateFrom), csvDate(inv.ServiceDateTo),
 		spreadsheetSafe(name), spreadsheetSafe(strings.ReplaceAll(address, "\n", ", ")),
 		csvMoney(inv.NetCents), csvMoney(inv.VatCents), csvMoney(inv.TotalCents), spreadsheetSafe(inv.Currency),
 		spreadsheetSafe(strings.Join(ids, " ")), csvBerlinDay(inv.CancelledAt), spreadsheetSafe(inv.CancelReason),
@@ -214,9 +218,10 @@ var clientsCSVHeader = []string{
 	"Name", "Adresse", "E-Mail", "PayPal-E-Mail", "Telefon", "Instagram", "Telegram", "Angelegt am", "Geändert am",
 }
 
-// clientsCSVStampLayout prints a moment as the export's ISO day plus the
-// time, in Berlin (the invoicing app's calendar, spec §6).
-const clientsCSVStampLayout = "2006-01-02 15:04"
+// clientsCSVStampLayout prints a moment as the file's day plus the time, in
+// Berlin (the invoicing app's calendar, spec §6): "03.11.2026 14:30"
+// (system_3 #12414, §3.178).
+const clientsCSVStampLayout = csvDayLayout + " 15:04"
 
 func clientsCSVStamp(t time.Time) string {
 	if t.IsZero() {
