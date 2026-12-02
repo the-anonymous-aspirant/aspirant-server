@@ -58,7 +58,7 @@ aspirant-server is a Go/Gin HTTP API gateway providing authentication, file mana
 | GET | `/s3-assets` | ListS3AssetsHandler | List assets |
 | GET | `/data_models/roles` | GetAllRolesHandler | List all roles |
 | POST | `/data_models/users` | CreateUserHandler | Create a user |
-| PUT | `/data_models/users/:id` | UpdateUserHandler | Update a user |
+| PUT | `/data_models/users/:id` | UpdateUserHandler | Update a user. A tier or password change also revokes the account's sessions, in the same transaction: if the revocation fails, nothing is saved and the answer is 500 |
 | DELETE | `/data_models/users/:id` | DeleteUserHandler | Delete a user |
 | GET | `/files/usage` | StorageUsageHandler | All users' storage usage |
 | DELETE | `/files/shared/delete/:filename` | DeleteSharedFileHandler | Delete shared file |
