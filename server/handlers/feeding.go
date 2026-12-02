@@ -3,6 +3,8 @@ package handlers
 import (
 	"log"
 	"net/http"
+	"strings"
+	"time"
 
 	"aspirant-online/server/data_models"
 
@@ -69,6 +71,14 @@ func AddFeedingTimeHandler(c *gin.Context) {
 		return
 	}
 
+	// A meal is stored with its time or not at all (system_3 #13151, design
+	// c82438). `not null` let an empty string through, and the page then read
+	// it as Invalid Date.
+	if !isFeedingTimestamp(feedingTime.Timestamp) {
+		RespondWithError(c, http.StatusBadRequest, "timestamp must be a date and time")
+		return
+	}
+
 	err := feedingTime.CreateFeedingTime(db)
 	if err != nil {
 		log.Printf("Error creating feeding time: %v", err)
@@ -102,4 +112,28 @@ func DeleteFeedingTimeHandler(c *gin.Context) {
 	}
 
 	RespondWithSuccess(c, nil, "Feeding time deleted successfully")
+}
+
+// feedingTimestampLayouts are the forms a meal's time arrives in: the page's
+// datetime-local value, with or without seconds, and RFC 3339.
+var feedingTimestampLayouts = []string{
+	"2006-01-02T15:04",
+	"2006-01-02T15:04:05",
+	time.RFC3339,
+	time.RFC3339Nano,
+}
+
+// isFeedingTimestamp reports whether s is a full date and time in one of
+// feedingTimestampLayouts. An empty, blank or half-typed value is not.
+func isFeedingTimestamp(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	for _, layout := range feedingTimestampLayouts {
+		if _, err := time.Parse(layout, s); err == nil {
+			return true
+		}
+	}
+	return false
 }
