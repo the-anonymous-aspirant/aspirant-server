@@ -48,7 +48,7 @@ aspirant-server is a Go/Gin HTTP API gateway providing authentication, file mana
 | POST | `/upload` | UploadImageHandler | Upload image |
 | GET | `/data_models/ludde_feeding_times` | GetAllFeedingTimesHandler | List feeding times |
 | GET | `/data_models/ludde_feeding_times/:id` | GetFeedingTimeHandler | Get feeding time |
-| POST | `/data_models/ludde_feeding_times` | AddFeedingTimeHandler | Add feeding time |
+| POST | `/data_models/ludde_feeding_times` | AddFeedingTimeHandler | Add feeding time; 400 without a full date and time in `timestamp` (#13151) |
 | DELETE | `/data_models/ludde_feeding_times/:id` | DeleteFeedingTimeHandler | Delete feeding time |
 
 ### Admin (Admin role only)
