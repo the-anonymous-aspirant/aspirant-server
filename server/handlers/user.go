@@ -281,7 +281,14 @@ func UpdateUserHandler(c *gin.Context) {
 		user.Password = currentPassword
 	}
 
-	if err := user.UpdateUser(db); err != nil {
+	// The save and the revocation below are one transaction (system_3
+	// #12331): if the revocation fails, the change is not kept either and the
+	// admin is told it failed. Before, the change was kept and the failure only
+	// logged, so the account's old tier stayed live on its token for up to 24
+	// hours while the admin read "User updated successfully".
+	tx := db.Begin()
+	defer tx.RollbackUnlessCommitted()
+	if err := user.UpdateUser(tx); err != nil {
 		log.Printf("Error updating user: %v", err)
 		RespondWithError(c, http.StatusInternalServerError, "Error updating user")
 		return
@@ -309,9 +316,16 @@ func UpdateUserHandler(c *gin.Context) {
 	// the password branch's original comment already warned about.
 	roleChanged := user.RoleID != currentRoleID
 	if passwordChanged || roleChanged {
-		if err := data_models.RevokeSessions(db, user.ID); err != nil {
-			log.Printf("ERROR: credentials or tier changed for user %d but revoking its sessions failed: %v", user.ID, err)
+		if err := data_models.RevokeSessions(tx, user.ID); err != nil {
+			log.Printf("ERROR: revoking the sessions of user %d failed, so its password or tier change was not saved: %v", user.ID, err)
+			RespondWithError(c, http.StatusInternalServerError, "Error updating user")
+			return
 		}
+	}
+	if err := tx.Commit().Error; err != nil {
+		log.Printf("Error updating user: %v", err)
+		RespondWithError(c, http.StatusInternalServerError, "Error updating user")
+		return
 	}
 
 	// Reload role for response

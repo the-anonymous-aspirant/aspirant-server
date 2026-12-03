@@ -16,10 +16,15 @@ import (
 // any pixel is decoded (a small file can declare a huge canvas). The output
 // bound is print-sized: the logo is drawn at most 140×72 pt, so 600 px on the
 // long side is over 300 dpi at that size.
+//
+// The pixel cap is what bounds a decode's memory: a 16-bit RGBA PNG decodes
+// to 8 bytes a pixel and is then copied to 4, so 25 MP took about 290 MB of
+// heap for one upload (system_3 #12331). 16 MP (4000×4000) is still over six
+// times the 600 px output on each side, and takes about two thirds of that.
 const (
 	MaxLogoBytes     = 5 << 20
 	maxLogoSide      = 8000
-	maxLogoPixels    = 25_000_000
+	maxLogoPixels    = 16_000_000
 	LogoOutputMaxPx  = 600
 	logoMinVisibleA8 = 0 // an alpha above this is ink, for the trim
 )

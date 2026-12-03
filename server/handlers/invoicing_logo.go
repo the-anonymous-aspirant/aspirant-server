@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"time"
 
 	"aspirant-online/server/data_models"
 	"aspirant-online/server/invoicing_pdf"
@@ -24,7 +25,44 @@ import (
 const (
 	invoicingEntityProfileLogo = "profile_logo"
 	invoicingActionUpload      = "upload"
+	// codeBusy is a logo upload that waited logoDecodeWait for another one's
+	// decode and gave up. Nothing was saved; the same file can be sent again.
+	codeBusy = "busy"
 )
+
+// One logo decode at a time in the process (system_3 #12331). A decode within
+// the pixel caps can still take a couple of hundred MB of heap, and the server
+// runs with no memory limit, so a burst of uploads in parallel could push the
+// cell toward the OOM killer. A second upload waits for the slot, up to
+// logoDecodeWait, and then answers 503 busy.
+var (
+	logoDecodeSlot = make(chan struct{}, 1)
+	logoDecodeWait = 10 * time.Second
+	// normalizeLogo is invoicing_pdf.NormalizeLogo; a test swaps it to see
+	// how many decodes run at once.
+	normalizeLogo = invoicing_pdf.NormalizeLogo
+)
+
+// decodeLogo runs normalizeLogo in the process's one decode slot. ok is false
+// when the slot did not come free in time or the request was cancelled while
+// it waited; the answer has then been written.
+func decodeLogo(c *gin.Context, raw []byte) (logo invoicing_pdf.Logo, ok bool, err error) {
+	timer := time.NewTimer(logoDecodeWait)
+	defer timer.Stop()
+	select {
+	case logoDecodeSlot <- struct{}{}:
+	case <-timer.C:
+		respondError(c, http.StatusServiceUnavailable, codeBusy,
+			"Another logo is being processed. Try again in a moment.")
+		return invoicing_pdf.Logo{}, false, nil
+	case <-c.Request.Context().Done():
+		c.Abort()
+		return invoicing_pdf.Logo{}, false, nil
+	}
+	defer func() { <-logoDecodeSlot }()
+	logo, err = normalizeLogo(raw)
+	return logo, true, err
+}
 
 // PutInvoicingLogoHandler replaces the logo with the multipart field `logo`.
 func PutInvoicingLogoHandler(c *gin.Context) {
@@ -52,7 +90,10 @@ func PutInvoicingLogoHandler(c *gin.Context) {
 		return
 	}
 
-	logo, err := invoicing_pdf.NormalizeLogo(raw)
+	logo, ok, err := decodeLogo(c, raw)
+	if !ok {
+		return
+	}
 	var le *invoicing_pdf.LogoError
 	if errors.As(err, &le) {
 		respondFieldRefusal(c, "logo", &refusal{code: le.Code, message: le.Error(), whole: true,
