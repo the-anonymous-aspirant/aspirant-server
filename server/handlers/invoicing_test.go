@@ -30,7 +30,10 @@ func setupInvoicingDB(t *testing.T) *gorm.DB {
 		&data_models.InvoicingInvoice{}, &data_models.InvoicingLineItem{}, &data_models.InvoicingInvoicePayment{},
 		&data_models.InvoicingInvoicePDF{}, &data_models.InvoicingProfileLogo{}, &data_models.InvoicingInvoicePaymentCopy{},
 		// The client list counts what names each client (system_3 #12307).
-		&data_models.InvoicingPayment{}, &data_models.InvoicingExpense{})
+		&data_models.InvoicingPayment{}, &data_models.InvoicingExpense{},
+		// The Book CSV and Delete for good read a payment's PayPal rows
+		// (system_3 #12350), as the served schema has them.
+		&data_models.InvoicingPayPalRow{})
 	if err := data_models.EnsureInvoicingOwnerLockTable(db); err != nil {
 		t.Fatalf("lock table: %v", err)
 	}
