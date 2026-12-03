@@ -486,3 +486,128 @@ func TestExportImage_ImageOverTheMemoryCapIsRefused(t *testing.T) {
 		t.Fatalf("status %d code %q field %q, want 400 unreadable_pdf on file (%s)", w.Code, e.Code, e.Field, e.Message)
 	}
 }
+
+// standInPdfinfo points popplerDir at a pdfinfo that runs script, and
+// returns the server log written while the test runs.
+func standInPdfinfo(t *testing.T, script string) *bytes.Buffer {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pdfinfo"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldDir := popplerDir
+	popplerDir = dir
+	t.Cleanup(func() { popplerDir = oldDir })
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return &logged
+}
+
+// causeLine is the logged "could not be drawn" line.
+func causeLine(t *testing.T, logged *bytes.Buffer) string {
+	t.Helper()
+	for _, line := range strings.Split(logged.String(), "\n") {
+		if strings.Contains(line, "could not be drawn") {
+			return line
+		}
+	}
+	t.Fatalf("no 'could not be drawn' line in the log:\n%.2000s", logged.String())
+	return ""
+}
+
+// Stderr is held to its first 4 KiB, yet an "Out of memory" a megabyte into
+// it is still found (security review on #13306, c83511). With the whole
+// stream held, the logged cause is a megabyte long and this test fails.
+func TestExportImage_StderrIsBoundedAndWatchedToTheEnd(t *testing.T) {
+	logged := standInPdfinfo(t, "yes \"Syntax Error (12): Unknown operator 'zz'\" | head -c 1048576 >&2\necho 'Out of memory' >&2\nexit 0\n")
+	w := postExportImage(t, []byte("%PDF-1.4\n%%EOF\n"), "png", "200")
+	if e := exportImageError(t, w); w.Code != http.StatusBadRequest || e.Code != codeUnreadablePDF {
+		t.Fatalf("status %d code %q, want 400 unreadable_pdf", w.Code, e.Code)
+	}
+	if n := logged.Len(); n > 5<<10 {
+		t.Errorf("the request logged %d bytes; want the 4 KiB head and a line or two, under 5 KiB", n)
+	}
+	line := causeLine(t, logged)
+	if !strings.Contains(line, "memory cap") {
+		t.Errorf("the logged cause does not name the memory cap: %.300s", line)
+	}
+}
+
+// pdfinfo's stdout is bounded too: a run that writes more than 1 MiB (a PDF
+// whose metadata is that large) is refused, not held.
+func TestExportImage_StdoutOverItsBoundIsRefused(t *testing.T) {
+	logged := standInPdfinfo(t, "yes 'Title: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' | head -c 2097152\nexit 0\n")
+	w := postExportImage(t, []byte("%PDF-1.4\n%%EOF\n"), "png", "200")
+	if e := exportImageError(t, w); w.Code != http.StatusBadRequest || e.Code != codeUnreadablePDF {
+		t.Fatalf("status %d code %q, want 400 unreadable_pdf", w.Code, e.Code)
+	}
+	if line := causeLine(t, logged); !strings.Contains(line, "more than 1048576 bytes") || len(line) > 1<<10 {
+		t.Errorf("logged cause %.300q (%d bytes); want the bound named, in a short line", line, len(line))
+	}
+}
+
+// The cause is logged as one line, whatever line breaks the tool printed.
+func TestExportImage_CauseIsOneLogLine(t *testing.T) {
+	logged := standInPdfinfo(t, "printf 'first\\nINJECTED log line\\n' >&2\nexit 1\n")
+	postExportImage(t, []byte("%PDF-1.4\n%%EOF\n"), "png", "200")
+	for _, line := range strings.Split(logged.String(), "\n") {
+		if strings.HasPrefix(line, "INJECTED") {
+			t.Errorf("the tool's output started a log line of its own: %q", line)
+		}
+	}
+	if line := causeLine(t, logged); !strings.Contains(line, "first INJECTED log line") {
+		t.Errorf("the cause line %q does not carry the folded output", line)
+	}
+}
+
+// The watch finds "Out of memory" split across writes, at any split, and
+// after the kept head is full; the head never grows past 4 KiB.
+func TestPopplerStderr_FindsASplitMatchAndKeepsOnlyTheHead(t *testing.T) {
+	msg := string(popplerOutOfMemory)
+	for cut := 1; cut < len(msg); cut++ {
+		w := &popplerStderr{}
+		w.Write(bytes.Repeat([]byte("x"), 6000))
+		w.Write([]byte("Syntax Error " + msg[:cut]))
+		w.Write([]byte(msg[cut:] + "\n"))
+		if !w.outOfMemory {
+			t.Errorf("split %q | %q: not found", msg[:cut], msg[cut:])
+		}
+		if len(w.head) != popplerStderrKeep {
+			t.Errorf("head is %d bytes, want %d", len(w.head), popplerStderrKeep)
+		}
+	}
+	// One byte at a time.
+	w := &popplerStderr{}
+	for i := range len(msg) {
+		w.Write([]byte{msg[i]})
+	}
+	if !w.outOfMemory {
+		t.Error("written a byte at a time: not found")
+	}
+	// No false match from pieces that do not join.
+	w = &popplerStderr{}
+	w.Write([]byte("Out of"))
+	w.Write([]byte(" range\n"))
+	w.Write([]byte(" memory"))
+	if w.outOfMemory {
+		t.Error(`"Out of" + " range" + " memory" read as a match`)
+	}
+}
+
+func TestBoundedWriter_KeepsTheHeadAndNotesTheRest(t *testing.T) {
+	w := &boundedWriter{keep: 10}
+	if n, err := w.Write([]byte("0123456")); n != 7 || err != nil || w.overflowed {
+		t.Fatalf("first write: n=%d err=%v overflowed=%v", n, err, w.overflowed)
+	}
+	if n, err := w.Write([]byte("789abc")); n != 6 || err != nil {
+		t.Fatalf("second write: n=%d err=%v; a write must never fail", n, err)
+	}
+	if string(w.buf) != "0123456789" || !w.overflowed {
+		t.Errorf("buf %q overflowed %v, want the first 10 bytes and overflowed", w.buf, w.overflowed)
+	}
+	w.Write([]byte("more"))
+	if len(w.buf) != 10 {
+		t.Errorf("buf grew to %d bytes past its bound", len(w.buf))
+	}
+}

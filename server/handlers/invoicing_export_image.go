@@ -311,6 +311,79 @@ var popplerCapScript = fmt.Sprintf(`ulimit -v %d && exec "$0" "$@"`, popplerMemo
 // blank.
 var popplerOutOfMemory = []byte("Out of memory")
 
+// A poppler run's output is held in the server's own heap, which the cap
+// does not cover. A PDF of junk operators made pdftoppm print 80 MB of
+// syntax errors in 10 s (security review on #13306, c83511), so neither
+// stream is held whole.
+const (
+	// popplerStderrKeep is how much of stderr is kept, for the error message
+	// and the log.
+	popplerStderrKeep = 4 << 10
+	// popplerStdoutKeep bounds stdout, which only pdfinfo writes: its page
+	// lines and the document's metadata. More than this is refused.
+	popplerStdoutKeep = 1 << 20
+)
+
+// boundedWriter keeps the first keep bytes written to it and notes whether
+// more came. It never fails a write, so the tool is not cut off mid-run by
+// a broken pipe.
+type boundedWriter struct {
+	keep       int
+	buf        []byte
+	overflowed bool
+}
+
+func (w *boundedWriter) Write(p []byte) (int, error) {
+	room := w.keep - len(w.buf)
+	if len(p) > room {
+		w.overflowed = true
+	}
+	w.buf = append(w.buf, p[:min(max(room, 0), len(p))]...)
+	return len(p), nil
+}
+
+// popplerStderr keeps the first popplerStderrKeep bytes of stderr and
+// watches the whole stream for popplerOutOfMemory: a PDF can print pages of
+// syntax errors first and push that line far past the kept head. The last
+// len(popplerOutOfMemory)-1 bytes are carried between writes, so a match
+// split across two writes is still found.
+type popplerStderr struct {
+	head        []byte
+	carry       []byte
+	outOfMemory bool
+}
+
+func (w *popplerStderr) Write(p []byte) (int, error) {
+	if room := popplerStderrKeep - len(w.head); room > 0 {
+		w.head = append(w.head, p[:min(room, len(p))]...)
+	}
+	if w.outOfMemory {
+		return len(p), nil
+	}
+	keep := len(popplerOutOfMemory) - 1
+	// Only the carry and the first keep bytes of p can hold a split match;
+	// a whole one inside p is found in p itself.
+	seam := append(append(make([]byte, 0, 2*keep), w.carry...), p[:min(keep, len(p))]...)
+	if bytes.Contains(seam, popplerOutOfMemory) || bytes.Contains(p, popplerOutOfMemory) {
+		w.outOfMemory = true
+		return len(p), nil
+	}
+	if len(p) >= keep {
+		w.carry = append(w.carry[:0], p[len(p)-keep:]...)
+	} else {
+		joined := append(append(make([]byte, 0, len(w.carry)+len(p)), w.carry...), p...)
+		w.carry = joined[max(0, len(joined)-keep):]
+	}
+	return len(p), nil
+}
+
+// oneLine folds the kept head of stderr onto one line, so the cause is one
+// log line: poppler's messages quote the PDF, and a line break in them would
+// otherwise start a log line the PDF wrote.
+func oneLine(b []byte) string {
+	return strings.Join(strings.Fields(string(b)), " ")
+}
+
 // runPoppler runs one poppler tool under popplerMemoryCapKB, with the
 // minimal environment the N26 import gives pdftotext (security review N2,
 // #9812 c60279), and returns its standard output.
@@ -320,23 +393,27 @@ func runPoppler(ctx context.Context, tool string, args ...string) ([]byte, error
 	}
 	ctx, cancel := context.WithTimeout(ctx, exportImageRunTimeout)
 	defer cancel()
-	var out, stderr bytes.Buffer
+	out := &boundedWriter{keep: popplerStdoutKeep}
+	stderr := &popplerStderr{}
 	cmd := exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", popplerCapScript, tool}, args...)...)
 	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
-	cmd.Stdout = &out
-	cmd.Stderr = &stderr
+	cmd.Stdout = out
+	cmd.Stderr = stderr
 	// A killed tool's children may hold its output open; stop waiting for them.
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, errPopplerTimeout
 		}
-		return nil, fmt.Errorf("%s: %v (%s)", filepath.Base(tool), err, bytes.TrimSpace(stderr.Bytes()))
+		return nil, fmt.Errorf("%s: %v (%s)", filepath.Base(tool), err, oneLine(stderr.head))
 	}
-	if bytes.Contains(stderr.Bytes(), popplerOutOfMemory) {
-		return nil, fmt.Errorf("%s ran out of its %d KiB memory cap (%s)", filepath.Base(tool), popplerMemoryCapKB, bytes.TrimSpace(stderr.Bytes()))
+	if stderr.outOfMemory {
+		return nil, fmt.Errorf("%s ran out of its %d KiB memory cap (%s)", filepath.Base(tool), popplerMemoryCapKB, oneLine(stderr.head))
 	}
-	return out.Bytes(), nil
+	if out.overflowed {
+		return nil, fmt.Errorf("%s wrote more than %d bytes of output", filepath.Base(tool), popplerStdoutKeep)
+	}
+	return out.buf, nil
 }
 
 // unreadablePDF is the refusal for a PDF poppler could not read or draw in
