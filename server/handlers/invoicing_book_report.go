@@ -42,6 +42,16 @@ import (
 // Auswertung-<selection>-monat-YYYY-MM-<stamp>.csv. Without the parameter
 // nothing changes. A month that is not a calendar month written YYYY-MM is
 // refused before anything is read, and no export is recorded.
+//
+// PayPal refund and reversal rows (system_3 #12350, rulings 3 and 9): a row
+// counts while its payment counts, for what it changes in what is taken back
+// of that payment, on its own day. What Refunds paid and Reversals take is
+// the row "Erstattungen und Rückbuchungen", before "Ausgaben gesamt" and
+// inside it; what a Reversal returned gives back is in "Einnahmen" and in
+// "davon zurückerhaltene Rückbuchungen" directly under it. Each is there only
+// when it has a figure in a month of the file, and a month that holds only a
+// row has its column. A book with no row that counts gets the file it got
+// before rows existed.
 func ExportBookReportHandler(c *gin.Context) {
 	db := c.MustGet("db").(*gorm.DB)
 	owner := invoicingUserID(c)
@@ -89,20 +99,46 @@ func ExportBookReportHandler(c *gin.Context) {
 		return
 	}
 
+	// A refund or reversal row counts only while its payment counts
+	// (system_3 #12350, ruling 3), so its moves are read from the counted
+	// payments alone.
+	moves, err := bookRowMoves(db, owner, payments)
+	if err != nil {
+		respondInvoicingInternal(c, nil, "exporting the book report", err)
+		return
+	}
+
 	// The Book counts euros (system_3 #12258): a counted row in another
 	// currency is left out of every sum, and the file says so in its last row.
+	// A refund or reversal of such a payment is in that count too, one for
+	// each row that counts (ruling 8).
 	payments, expenses, leftOut := euroRowsOnly(payments, expenses, month)
+	moves = euroMovesOnly(moves, month, leftOut)
 
-	months := bookReportMonths(payments, expenses)
+	// A row is placed by its own day, and a month that holds only a row gets
+	// its column (ruling 9).
+	months := bookReportMonths(payments, expenses, moves)
 	if month != "" {
 		payments = paymentsPaidIn(payments, month)
 		expenses = expensesPaidIn(expenses, month)
+		moves = movesIn(moves, month)
 		months = []string{month}
 	}
 
 	incomeByMonth := map[string]int64{}
 	for _, p := range payments {
 		incomeByMonth[p.PaidOn.Format("2006-01")] += p.GrossCents
+	}
+	// "Einnahmen" includes what a Reversal returned counts, and
+	// "davon zurückerhaltene Rückbuchungen" shows that part; what a Refund
+	// paid or a Reversal counts is "Erstattungen und Rückbuchungen", inside
+	// "Ausgaben gesamt" (ruling 9, §3.174 Decision 7).
+	returnedByMonth := map[string]int64{}
+	takenBackByMonth := map[string]int64{}
+	for _, m := range moves {
+		incomeByMonth[m.Month] += m.InCents
+		returnedByMonth[m.Month] += m.InCents
+		takenBackByMonth[m.Month] += m.OutCents
 	}
 	expenseByCategoryMonth := map[string]map[string]int64{}
 	for _, e := range expenses {
@@ -126,6 +162,13 @@ func ExportBookReportHandler(c *gin.Context) {
 	appWords := newAppWordsInFile(categories)
 
 	rows := [][]string{bookReportRow(appWords.label("Einnahmen"), months, incomeByMonth)}
+	// Each new row is there only when it has a figure in a month of this
+	// file. Its label takes " (vorgegeben)" when one of zir categories has
+	// its name (§3.178 Decision 3, which lists "Erstattungen und
+	// Rückbuchungen" and came after #12350's " (PayPal)").
+	if hasFigure(months, returnedByMonth) {
+		rows = append(rows, bookReportRow(appWords.label("davon zurückerhaltene Rückbuchungen"), months, returnedByMonth))
+	}
 
 	totalExpenseByMonth := map[string]int64{}
 	for _, cat := range categories {
@@ -140,6 +183,12 @@ func ExportBookReportHandler(c *gin.Context) {
 		rows = append(rows, bookReportRow(label, months, byMonth))
 		for _, m := range months {
 			totalExpenseByMonth[m] += byMonth[m]
+		}
+	}
+	if hasFigure(months, takenBackByMonth) {
+		rows = append(rows, bookReportRow(appWords.label("Erstattungen und Rückbuchungen"), months, takenBackByMonth))
+		for _, m := range months {
+			totalExpenseByMonth[m] += takenBackByMonth[m]
 		}
 	}
 	rows = append(rows, bookReportRow(appWords.label("Ausgaben gesamt"), months, totalExpenseByMonth))
@@ -295,12 +344,15 @@ func fileNameSlug(name string) string {
 }
 
 // bookReportMonths is every calendar month ("2006-01") that has an incoming
-// payment or an expense, oldest first — the same set of months the Book
+// payment, an expense or a refund or reversal row that counts, oldest first — the same set of months the Book
 // tab's own grouping shows (BookPanel.vue's months computed), not a
 // continuous zero-filled range: a month with nothing in it is left out
 // rather than printed as a column of zeroes.
-func bookReportMonths(payments []data_models.InvoicingPayment, expenses []data_models.InvoicingExpense) []string {
+func bookReportMonths(payments []data_models.InvoicingPayment, expenses []data_models.InvoicingExpense, moves []bookRowMove) []string {
 	seen := map[string]bool{}
+	for _, m := range moves {
+		seen[m.Month] = true
+	}
 	for _, p := range payments {
 		seen[p.PaidOn.Format("2006-01")] = true
 	}
@@ -351,6 +403,42 @@ func euroRowsOnly(payments []data_models.InvoicingPayment, expenses []data_model
 		}
 	}
 	return euroPayments, euroExpenses, leftOut
+}
+
+// euroMovesOnly keeps the moves of euro payments. Each move of a payment in
+// another currency is counted in leftOut instead, when it falls in month or
+// no month is asked for: it is in the same count as its payment.
+func euroMovesOnly(moves []bookRowMove, month string, leftOut map[string]int) []bookRowMove {
+	out := make([]bookRowMove, 0, len(moves))
+	for _, m := range moves {
+		if m.Currency == "EUR" {
+			out = append(out, m)
+		} else if month == "" || m.Month == month {
+			leftOut[m.Currency]++
+		}
+	}
+	return out
+}
+
+// movesIn keeps the moves on a day of the given YYYY-MM month.
+func movesIn(moves []bookRowMove, month string) []bookRowMove {
+	out := make([]bookRowMove, 0, len(moves))
+	for _, m := range moves {
+		if m.Month == month {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// hasFigure reports whether byMonth holds a figure in one of months.
+func hasFigure(months []string, byMonth map[string]int64) bool {
+	for _, m := range months {
+		if byMonth[m] != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // notCountedLine is the report's last row when rows were left out, e.g.
