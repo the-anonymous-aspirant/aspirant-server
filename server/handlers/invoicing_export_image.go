@@ -289,9 +289,31 @@ func stackFits(longSidesPt []float64, size int) bool {
 	return len(longSidesPt)*size*size <= maxExportImageStackPixels
 }
 
-// runPoppler runs one poppler tool with the minimal environment the N26
-// import gives pdftotext (security review N2, #9812 c60279) and returns its
-// standard output.
+// popplerMemoryCapKB caps a poppler run's address space, in KiB (512 MiB).
+// -scale-to bounds the bitmap pdftoppm writes, not what it allocates to
+// decode an image inside the PDF: in the served image, a 2 MB PDF holding a
+// 700,000,000 x 1 image took pdftoppm to 1.5 GB until the timeout, at the
+// server's oom_score_adj of -500 and with no container memory limit
+// (security review of this route, #13292 c83503). Under the cap a normal
+// invoice page peaks near 30 MB.
+const popplerMemoryCapKB = 524288
+
+// popplerCapScript sets the cap and then runs the tool in the shell's place.
+// $0 is the tool and "$@" its arguments, so nothing posted is parsed by the
+// shell; exec keeps the pid, so the timeout's kill and WaitDelay still reach
+// the tool; and when ulimit fails, && refuses the run rather than running it
+// uncapped.
+var popplerCapScript = fmt.Sprintf(`ulimit -v %d && exec "$0" "$@"`, popplerMemoryCapKB)
+
+// popplerOutOfMemory is what poppler prints when an allocation fails under
+// the cap. pdftoppm still exits 0 and writes the page with the image left
+// out, so the run is refused here rather than served as a page that may be
+// blank.
+var popplerOutOfMemory = []byte("Out of memory")
+
+// runPoppler runs one poppler tool under popplerMemoryCapKB, with the
+// minimal environment the N26 import gives pdftotext (security review N2,
+// #9812 c60279), and returns its standard output.
 func runPoppler(ctx context.Context, tool string, args ...string) ([]byte, error) {
 	if popplerDir != "" {
 		tool = filepath.Join(popplerDir, tool)
@@ -299,7 +321,7 @@ func runPoppler(ctx context.Context, tool string, args ...string) ([]byte, error
 	ctx, cancel := context.WithTimeout(ctx, exportImageRunTimeout)
 	defer cancel()
 	var out, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, tool, args...)
+	cmd := exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", popplerCapScript, tool}, args...)...)
 	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
@@ -310,6 +332,9 @@ func runPoppler(ctx context.Context, tool string, args ...string) ([]byte, error
 			return nil, errPopplerTimeout
 		}
 		return nil, fmt.Errorf("%s: %v (%s)", filepath.Base(tool), err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	if bytes.Contains(stderr.Bytes(), popplerOutOfMemory) {
+		return nil, fmt.Errorf("%s ran out of its %d KiB memory cap (%s)", filepath.Base(tool), popplerMemoryCapKB, bytes.TrimSpace(stderr.Bytes()))
 	}
 	return out.Bytes(), nil
 }

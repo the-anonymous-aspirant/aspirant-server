@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"log"
 	"math/rand"
 	"mime/multipart"
 	"net/http"
@@ -112,7 +114,7 @@ func exportImageError(t *testing.T, w *httptest.ResponseRecorder) ErrorDetail {
 	t.Helper()
 	var e ErrorResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil {
-		t.Fatalf("status %d, body %q is not an error answer: %v", w.Code, w.Body.String(), err)
+		t.Fatalf("status %d, body %.120q is not an error answer: %v", w.Code, w.Body.String(), err)
 	}
 	return e.Error
 }
@@ -406,5 +408,81 @@ func TestExportImage_SecondConversionIsBusy(t *testing.T) {
 	w := postExportImage(t, []byte("%PDF-1.4\n%%EOF\n"), "png", "200")
 	if e := exportImageError(t, w); w.Code != http.StatusServiceUnavailable || e.Code != codeBusy {
 		t.Errorf("status %d code %q, want 503 busy", w.Code, e.Code)
+	}
+}
+
+// Every poppler run is capped at popplerMemoryCapKB (security review on
+// #13292, c83503). A stand-in pdfinfo prints the address-space limit it was
+// started under; without the wrapper it reads "unlimited" and this test fails.
+func TestExportImage_PopplerRunsUnderTheMemoryCap(t *testing.T) {
+	dir := t.TempDir()
+	stub := "#!/bin/sh\necho \"address space limit: $(ulimit -v)\" >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "pdfinfo"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldDir := popplerDir
+	popplerDir = dir
+	t.Cleanup(func() { popplerDir = oldDir })
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	w := postExportImage(t, []byte("%PDF-1.4\n%%EOF\n"), "png", "200")
+	if e := exportImageError(t, w); w.Code != http.StatusBadRequest || e.Code != codeUnreadablePDF {
+		t.Fatalf("status %d code %q, want 400 unreadable_pdf", w.Code, e.Code)
+	}
+	if want := fmt.Sprintf("address space limit: %d", popplerMemoryCapKB); !strings.Contains(logged.String(), want) {
+		t.Errorf("the run's logged cause does not show the cap %q:\n%s", want, logged.String())
+	}
+}
+
+// wideImagePDF is one A4 page drawing a width x 1 grey image of zeros. The
+// file is small (the zeros compress), but decoding the image allocates a
+// line of width bytes: the shape the security review used.
+func wideImagePDF(t *testing.T, width int) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	zw, _ := zlib.NewWriterLevel(&data, zlib.BestCompression)
+	zeros := make([]byte, 1<<24)
+	for left := width; left > 0; left -= len(zeros) {
+		zw.Write(zeros[:min(left, len(zeros))])
+	}
+	zw.Close()
+	content := "q 595 0 0 842 0 0 cm /Im0 Do Q"
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
+		fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream",
+			width, data.Len(), data.String()),
+	}
+	var pdf bytes.Buffer
+	pdf.WriteString("%PDF-1.4\n")
+	offsets := make([]int, len(objs))
+	for i, o := range objs {
+		offsets[i] = pdf.Len()
+		fmt.Fprintf(&pdf, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	xref := pdf.Len()
+	fmt.Fprintf(&pdf, "xref\n0 %d\n0000000000 65535 f \n", len(objs)+1)
+	for _, off := range offsets {
+		fmt.Fprintf(&pdf, "%010d 00000 n \n", off)
+	}
+	fmt.Fprintf(&pdf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
+	return pdf.Bytes()
+}
+
+// A PDF whose image needs more than the cap to decode is refused. Under the
+// cap pdftoppm prints "Out of memory", exits 0 and writes the page without
+// the image; serving that would hand back a blank page as the invoice.
+// Without the cap the run takes about 600 MB and succeeds, so this test also
+// fails with the wrapper removed.
+func TestExportImage_ImageOverTheMemoryCapIsRefused(t *testing.T) {
+	requirePdftoppm(t)
+	w := postExportImage(t, wideImagePDF(t, 200_000_000), "png", "1024")
+	e := exportImageError(t, w)
+	if w.Code != http.StatusBadRequest || e.Code != codeUnreadablePDF || e.Field != "file" {
+		t.Fatalf("status %d code %q field %q, want 400 unreadable_pdf on file (%s)", w.Code, e.Code, e.Field, e.Message)
 	}
 }
