@@ -471,6 +471,8 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 		invoicing.GET("/export/clients.csv", handlers.ExportClientsCSVHandler)
 		invoicing.GET("/export/invoices.zip", handlers.ExportInvoicesZipHandler)
 		invoicing.GET("/export/invoices-merged.pdf", handlers.ExportInvoicesMergedPDFHandler)
+		// A posted PDF as one image or an images-only PDF at or under a size (#13292).
+		invoicing.POST("/export/image", handlers.ExportInvoicingImageHandler)
 		invoicing.GET("/validation", handlers.GetInvoicingValidationHandler)
 
 		// Jobs overview (proxied to aspirant-browser /api/jobs* — the
