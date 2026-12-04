@@ -26,7 +26,10 @@ import (
 // that is still a draft, unsaved since, and one an invoice of it could be
 // (system_3 #12318); the answer says, for each draft, whether it went back
 // and why not. Delete for good ("purge") erases a row only once it has been
-// removed, and leaves a tombstone of its source and transaction id.
+// removed, and leaves a tombstone of its source and transaction id. A
+// payment's PayPal refund and reversal rows are erased with it and kept in
+// its audit event (system_3 #12350, ruling 11); Remove and Restore leave
+// them as they are, since a row counts only while its payment does.
 // It erases the row's links too, a cancelled invoice's included; a numbered
 // invoice keeps its own copy of the payment, which it reads instead of the
 // row (system_3 #12266).
@@ -469,6 +472,25 @@ func writePaymentRowAction(tx *gorm.DB, owner uint, payments []data_models.Invoi
 			if err := tx.Where("payment_id = ?", p.ID).Delete(&data_models.InvoicingInvoicePayment{}).Error; err != nil {
 				return nil, fmt.Errorf("unlink %d: %w", p.ID, err)
 			}
+			// Its refund and reversal rows go with it, and the event keeps
+			// them (system_3 #12350, ruling 11). They are read before the
+			// payment goes, since a row finds its payment each time it is
+			// read; a return that names its reversal comes with that
+			// reversal's payment.
+			paypalRows, err := data_models.PayPalRowsOfPayment(tx, p)
+			if err != nil {
+				return nil, fmt.Errorf("paypal rows of %d: %w", p.ID, err)
+			}
+			if len(paypalRows) > 0 {
+				ids := make([]uint, 0, len(paypalRows))
+				for _, r := range paypalRows {
+					ids = append(ids, r.ID)
+				}
+				if err := tx.Where("owner_user_id = ? AND id IN (?)", owner, ids).
+					Delete(&data_models.InvoicingPayPalRow{}).Error; err != nil {
+					return nil, fmt.Errorf("paypal rows of %d: %w", p.ID, err)
+				}
+			}
 			row := p
 			if err := tx.Delete(&row).Error; err != nil {
 				return nil, fmt.Errorf("delete %d: %w", p.ID, err)
@@ -476,8 +498,13 @@ func writePaymentRowAction(tx *gorm.DB, owner uint, payments []data_models.Invoi
 			if err := data_models.TombstoneInvoicingPayment(tx, p, owner, now); err != nil {
 				return nil, fmt.Errorf("tombstone %d: %w", p.ID, err)
 			}
-			// The whole row as it was, as the legacy delete records it.
-			details := auditDetails(gin.H{"before": p, "unlinked_invoice_ids": unlinked})
+			// The whole row as it was, as the legacy delete records it, and
+			// its PayPal rows when it had any.
+			event := gin.H{"before": p, "unlinked_invoice_ids": unlinked}
+			if len(paypalRows) > 0 {
+				event["paypal_rows"] = paypalRows
+			}
+			details := auditDetails(event)
 			if err := data_models.RecordInvoicingAuditEvent(tx, owner, invoicingActionDelete, invoicingEntityPayment, p.ID, details); err != nil {
 				return nil, fmt.Errorf("audit %d: %w", p.ID, err)
 			}

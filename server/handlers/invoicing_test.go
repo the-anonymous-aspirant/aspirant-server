@@ -28,7 +28,10 @@ func setupInvoicingDB(t *testing.T) *gorm.DB {
 	}
 	db.AutoMigrate(&data_models.InvoicingProfile{}, &data_models.InvoicingClient{}, &data_models.InvoicingAuditEvent{},
 		&data_models.InvoicingInvoice{}, &data_models.InvoicingLineItem{}, &data_models.InvoicingInvoicePayment{},
-		&data_models.InvoicingInvoicePDF{}, &data_models.InvoicingProfileLogo{}, &data_models.InvoicingInvoicePaymentCopy{})
+		&data_models.InvoicingInvoicePDF{}, &data_models.InvoicingProfileLogo{}, &data_models.InvoicingInvoicePaymentCopy{},
+		// The Book CSV and Delete for good read a payment's PayPal rows
+		// (system_3 #12350), as the served schema has them.
+		&data_models.InvoicingPayPalRow{})
 	if err := data_models.EnsureInvoicingOwnerLockTable(db); err != nil {
 		t.Fatalf("lock table: %v", err)
 	}
