@@ -28,7 +28,9 @@ func setupInvoicingDB(t *testing.T) *gorm.DB {
 	}
 	db.AutoMigrate(&data_models.InvoicingProfile{}, &data_models.InvoicingClient{}, &data_models.InvoicingAuditEvent{},
 		&data_models.InvoicingInvoice{}, &data_models.InvoicingLineItem{}, &data_models.InvoicingInvoicePayment{},
-		&data_models.InvoicingInvoicePDF{}, &data_models.InvoicingProfileLogo{}, &data_models.InvoicingInvoicePaymentCopy{})
+		&data_models.InvoicingInvoicePDF{}, &data_models.InvoicingProfileLogo{}, &data_models.InvoicingInvoicePaymentCopy{},
+		// The client list counts what names each client (system_3 #12307).
+		&data_models.InvoicingPayment{}, &data_models.InvoicingExpense{})
 	if err := data_models.EnsureInvoicingOwnerLockTable(db); err != nil {
 		t.Fatalf("lock table: %v", err)
 	}
@@ -51,6 +53,7 @@ func setupInvoicingRouter(db *gorm.DB, userID uint) *gin.Engine {
 	r.GET("/invoicing/clients", ListInvoicingClientsHandler)
 	r.POST("/invoicing/clients", CreateInvoicingClientHandler)
 	r.PUT("/invoicing/clients/:id", UpdateInvoicingClientHandler)
+	r.DELETE("/invoicing/clients/:id", DeleteInvoicingClientHandler)
 	r.GET("/invoicing/audit-events", ListInvoicingAuditEventsHandler)
 	return r
 }

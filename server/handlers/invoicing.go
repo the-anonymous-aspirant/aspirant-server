@@ -567,13 +567,24 @@ func checkClientIBAN(c *gin.Context, req invoicingClientRequest, stored string) 
 
 func ListInvoicingClientsHandler(c *gin.Context) {
 	db := c.MustGet("db").(*gorm.DB)
-	clients, err := data_models.ListInvoicingClients(db, invoicingUserID(c))
+	owner := invoicingUserID(c)
+	clients, err := data_models.ListInvoicingClients(db, owner)
 	if err != nil {
 		log.Printf("Error listing invoicing clients: %v", err)
 		RespondWithError(c, http.StatusInternalServerError, "Error listing clients")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"clients": clients})
+	refs, err := data_models.InvoicingClientReferences(db, owner)
+	if err != nil {
+		log.Printf("Error counting what names each client: %v", err)
+		RespondWithError(c, http.StatusInternalServerError, "Error listing clients")
+		return
+	}
+	rows := make([]invoicingClientRow, len(clients))
+	for i, cl := range clients {
+		rows[i] = invoicingClientRow{InvoicingClient: cl, References: refs[cl.ID]}
+	}
+	c.JSON(http.StatusOK, gin.H{"clients": rows})
 }
 
 func CreateInvoicingClientHandler(c *gin.Context) {

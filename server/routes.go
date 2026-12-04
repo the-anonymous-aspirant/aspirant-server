@@ -416,6 +416,7 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 		invoicing.GET("/clients", handlers.ListInvoicingClientsHandler)
 		invoicing.POST("/clients", handlers.CreateInvoicingClientHandler)
 		invoicing.PUT("/clients/:id", handlers.UpdateInvoicingClientHandler)
+		invoicing.DELETE("/clients/:id", handlers.DeleteInvoicingClientHandler)
 		invoicing.GET("/audit-events", handlers.ListInvoicingAuditEventsHandler)
 		invoicing.POST("/payments/import", handlers.ImportPayPalPaymentsHandler)
 		invoicing.GET("/paypal-rows", handlers.ListPayPalRowsHandler)
