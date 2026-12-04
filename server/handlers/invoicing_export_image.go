@@ -325,18 +325,24 @@ const (
 )
 
 // boundedWriter keeps the first keep bytes written to it and notes whether
-// more came. It never fails a write, so the tool is not cut off mid-run by
-// a broken pipe.
+// more came. The first time more comes it calls stop, which ends the run
+// there, rather than letting the tool write on until the timeout (system_3
+// #13308). It never fails a write itself: the run is ended by its context,
+// so the refusal names the bound, not a broken pipe.
 type boundedWriter struct {
 	keep       int
 	buf        []byte
 	overflowed bool
+	stop       func()
 }
 
 func (w *boundedWriter) Write(p []byte) (int, error) {
 	room := w.keep - len(w.buf)
-	if len(p) > room {
+	if len(p) > room && !w.overflowed {
 		w.overflowed = true
+		if w.stop != nil {
+			w.stop()
+		}
 	}
 	w.buf = append(w.buf, p[:min(max(room, 0), len(p))]...)
 	return len(p), nil
@@ -384,16 +390,25 @@ func oneLine(b []byte) string {
 	return strings.Join(strings.Fields(string(b)), " ")
 }
 
-// runPoppler runs one poppler tool under popplerMemoryCapKB, with the
-// minimal environment the N26 import gives pdftotext (security review N2,
-// #9812 c60279), and returns its standard output.
+// runPoppler runs one poppler tool for the export, under the export's
+// timeout and stdout bound.
 func runPoppler(ctx context.Context, tool string, args ...string) ([]byte, error) {
+	return runPopplerWith(ctx, exportImageRunTimeout, popplerStdoutKeep, tool, args...)
+}
+
+// runPopplerWith runs one poppler tool under popplerMemoryCapKB, with the
+// minimal environment the N26 import gives pdftotext (security review N2,
+// #9812 c60279), and returns its standard output. The run is ended at
+// timeout, or as soon as stdout passes stdoutKeep bytes; stderr is held to
+// its first popplerStderrKeep bytes. The export and the N26 import both run
+// through it (system_3 #13308).
+func runPopplerWith(ctx context.Context, timeout time.Duration, stdoutKeep int, tool string, args ...string) ([]byte, error) {
 	if popplerDir != "" {
 		tool = filepath.Join(popplerDir, tool)
 	}
-	ctx, cancel := context.WithTimeout(ctx, exportImageRunTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out := &boundedWriter{keep: popplerStdoutKeep}
+	out := &boundedWriter{keep: stdoutKeep, stop: cancel}
 	stderr := &popplerStderr{}
 	cmd := exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", popplerCapScript, tool}, args...)...)
 	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
@@ -401,7 +416,13 @@ func runPoppler(ctx context.Context, tool string, args ...string) ([]byte, error
 	cmd.Stderr = stderr
 	// A killed tool's children may hold its output open; stop waiting for them.
 	cmd.WaitDelay = time.Second
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	// Checked first: passing the bound ends the run, so the run's own error
+	// is the kill, not the cause.
+	if out.overflowed {
+		return nil, fmt.Errorf("%s wrote more than %d bytes of output", filepath.Base(tool), stdoutKeep)
+	}
+	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, errPopplerTimeout
 		}
@@ -409,9 +430,6 @@ func runPoppler(ctx context.Context, tool string, args ...string) ([]byte, error
 	}
 	if stderr.outOfMemory {
 		return nil, fmt.Errorf("%s ran out of its %d KiB memory cap (%s)", filepath.Base(tool), popplerMemoryCapKB, oneLine(stderr.head))
-	}
-	if out.overflowed {
-		return nil, fmt.Errorf("%s wrote more than %d bytes of output", filepath.Base(tool), popplerStdoutKeep)
 	}
 	return out.buf, nil
 }
