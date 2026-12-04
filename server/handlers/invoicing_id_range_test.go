@@ -148,6 +148,7 @@ func idRangeCases(t *testing.T) []idRangeCase {
 	return []idRangeCase{
 		// In a path.
 		{"PUT /clients/:id", "path", call("PUT", "/invoicing/clients/{id}", `{"name":"Atelier Probe","address":"Probeweg 1\n10115 Berlin"}`)},
+		{"DELETE /clients/:id", "path", call("DELETE", "/invoicing/clients/{id}", "")},
 		{"PATCH /payments/:id", "path", call("PATCH", "/invoicing/payments/{id}", `{"note":"n"}`)},
 		{"POST /payments/:id/remove", "path", call("POST", "/invoicing/payments/{id}/remove", "")},
 		{"POST /payments/:id/restore", "path", call("POST", "/invoicing/payments/{id}/restore", "")},
