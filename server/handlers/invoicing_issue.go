@@ -191,6 +191,11 @@ func checkIssuable(tx *gorm.DB, owner uint, inv *data_models.InvoicingInvoice, i
 	return profile, client, nil, nil
 }
 
+// lockBook is the book lock (data_models.LockInvoicingBook), which every
+// handler takes through here. A test stands in for it to pin that each writer
+// locks the book before it reads a client it will name (system_3 #13359).
+var lockBook = data_models.LockInvoicingBook
+
 // lockIssuing takes the owner's book lock (LockInvoicingBook), so every issue
 // — and every write that could change what an issue checks — runs one at a
 // time within the book. Postgres runs at READ COMMITTED: without this lock two
@@ -200,7 +205,7 @@ func checkIssuable(tx *gorm.DB, owner uint, inv *data_models.InvoicingInvoice, i
 // committed issue. The lock holds whether or not the owner has saved a
 // profile (security review of PR 172 F1); it reports whether they have.
 func lockIssuing(tx *gorm.DB, owner uint) (bool, error) {
-	if err := data_models.LockInvoicingBook(tx, owner); err != nil {
+	if err := lockBook(tx, owner); err != nil {
 		return false, err
 	}
 	var n int

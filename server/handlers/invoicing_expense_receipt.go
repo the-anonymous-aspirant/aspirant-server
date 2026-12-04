@@ -160,7 +160,7 @@ func PutInvoicingExpenseReceiptHandler(c *gin.Context) {
 	// on one expense run one after the other, and the second replaces the
 	// first, instead of both inserting and the unique index refusing one
 	// with a 500 (system_3 #12268, the #11498 review's C3-14).
-	if err := data_models.LockInvoicingBook(tx, userID); err != nil {
+	if err := lockBook(tx, userID); err != nil {
 		respondInvoicingInternal(c, tx, "saving the receipt", err)
 		return
 	}
@@ -260,7 +260,7 @@ func DeleteInvoicingExpenseReceiptHandler(c *gin.Context) {
 
 	tx := db.Begin()
 	defer tx.RollbackUnlessCommitted()
-	if err := data_models.LockInvoicingBook(tx, userID); err != nil {
+	if err := lockBook(tx, userID); err != nil {
 		respondInvoicingInternal(c, tx, "removing the receipt", err)
 		return
 	}

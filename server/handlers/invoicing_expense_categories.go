@@ -167,7 +167,7 @@ func ExpenseCategoryActionHandler(action string) gin.HandlerFunc {
 		}
 		tx := db.Begin()
 		defer tx.RollbackUnlessCommitted()
-		if err := data_models.LockInvoicingBook(tx, owner); err != nil {
+		if err := lockBook(tx, owner); err != nil {
 			fail(tx, "book lock", err)
 			return
 		}

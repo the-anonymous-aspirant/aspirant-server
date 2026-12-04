@@ -621,8 +621,12 @@ func UpdateInvoiceDraftHandler(c *gin.Context) {
 	defer tx.RollbackUnlessCommitted()
 	// A payment_ids edit links payments, so it takes the issuing lock like a
 	// draft create (#8409 security F1), and before the row lock, in the same
-	// order the issue handler takes them.
-	if _, linksPayments := body["payment_ids"]; linksPayments {
+	// order the issue handler takes them. A client_id edit takes it too: the
+	// client delete holds the book lock while it checks nothing names the
+	// client, so the client read below must wait for it (system_3 #13359).
+	_, linksPayments := body["payment_ids"]
+	_, namesClient := body["client_id"]
+	if linksPayments || namesClient {
 		if _, err := lockIssuing(tx, invoicingUserID(c)); err != nil {
 			respondInvoicingInternal(c, tx, "updating invoice", err)
 			return

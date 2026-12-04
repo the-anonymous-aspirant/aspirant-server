@@ -232,7 +232,7 @@ func bookWrite(c *gin.Context, what string, status int, fn func(tx *gorm.DB, own
 	owner := invoicingUserID(c)
 	tx := db.Begin()
 	defer tx.RollbackUnlessCommitted()
-	if err := data_models.LockInvoicingBook(tx, owner); err != nil {
+	if err := lockBook(tx, owner); err != nil {
 		tx.Rollback()
 		log.Printf("book %s: lock: %v", what, err)
 		RespondWithError(c, http.StatusInternalServerError, "Error saving the Book's selection")

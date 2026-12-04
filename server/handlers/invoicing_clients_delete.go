@@ -77,7 +77,7 @@ func DeleteInvoicingClientHandler(c *gin.Context) {
 
 	tx := db.Begin()
 	defer tx.RollbackUnlessCommitted()
-	if err := data_models.LockInvoicingBook(tx, owner); err != nil {
+	if err := lockBook(tx, owner); err != nil {
 		log.Printf("Error locking the book for a client delete: %v", err)
 		RespondWithError(c, http.StatusInternalServerError, "Error deleting client")
 		return
