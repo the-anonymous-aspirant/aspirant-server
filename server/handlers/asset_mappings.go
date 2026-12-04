@@ -125,7 +125,12 @@ func validateAssetMappings(mappings AssetMappingsConfig) error {
 	return nil
 }
 
-// getDefaultAssetMappings returns the default asset mappings
+// getDefaultAssetMappings returns the default asset mappings.
+//
+// Every hash listed here is served by /fetch-object to a caller who is not
+// signed in (IsPubliclyPublishedETag). List only what a signed-out page
+// needs. An asset used only behind sign-in stays out: a Member or above
+// reaches it through callerCanBypassPublicETagGate.
 func getDefaultAssetMappings() AssetMappingsConfig {
 	return AssetMappingsConfig{
 		// Images
@@ -147,17 +152,6 @@ func getDefaultAssetMappings() AssetMappingsConfig {
 		"family":                  {Hash: "23768a1dce5932b2bfadcc9277e14e1c", Type: "image"},
 		"applications":            {Hash: "21ad7ec5e702e6fb91c8142bcb18ff67", Type: "image"},
 		"messages":                {Hash: "1bb958fd3f0c1b839bf97a0d7f055480", Type: "image"},
-		"30year_gift_icon":        {Hash: "f87358812d08ff6809f2bdd6115b66a8", Type: "image"},
-		"gift-tile-1":             {Hash: "c66478d942db796f4392a1203bd47418", Type: "image"},
-		"gift-tile-2":             {Hash: "b54091ffd7469d4dc70450011ef33a68", Type: "image"},
-		"gift-tile-3":             {Hash: "3ba022e66246dd2a160693a9fc289e42", Type: "image"},
-		"gift-tile-4":             {Hash: "353b3b7aa247975cf7477d604782ffb0", Type: "image"},
-		"gift-tile-5":             {Hash: "7a48c472ff20d3d096823fa6f3dcd7bd", Type: "image"},
-		"gift-tile-6":             {Hash: "cdebc9f38911a72bea5508f99dd4537e", Type: "image"},
-		"gift-tile-7":             {Hash: "62b04e506ce3010ede70bc247e80bddb", Type: "image"},
-		"gift-tile-8":             {Hash: "251aedf920f534f50b7aaf12ececaa6a", Type: "image"},
-		"gift-tile-9":             {Hash: "796f215d76aa3e1db1fb24d6fa5032d8", Type: "image"},
-		"qr-30-year-gift":         {Hash: "c21f41ffd5314e235f78fd3efe3e7464", Type: "image"},
 		"coffemug":                {Hash: "b5eeea9419635aaa0313bc4167c95731", Type: "image"},
 
 		// Audio

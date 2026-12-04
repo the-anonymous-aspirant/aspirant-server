@@ -217,3 +217,62 @@ func TestFetchObjectHandler_UnprivilegedRoleDoesNotBypass(t *testing.T) {
 		t.Fatalf("User-role bearer: want 404 (no bypass), got %d — body=%s", w.Code, w.Body.String())
 	}
 }
+
+// --- Member-only assets stay out of the public registry ---
+
+// Hashes of images that only a signed-in page uses (a personal app in the
+// Member area). The client names them in src/asset_manager.js. They must not
+// be in the registry: a signed-out caller is refused, and a Member or above
+// still reaches them through the bypass.
+var memberOnlyETags = []string{
+	"f87358812d08ff6809f2bdd6115b66a8",
+	"c66478d942db796f4392a1203bd47418",
+	"b54091ffd7469d4dc70450011ef33a68",
+	"3ba022e66246dd2a160693a9fc289e42",
+	"353b3b7aa247975cf7477d604782ffb0",
+	"7a48c472ff20d3d096823fa6f3dcd7bd",
+	"cdebc9f38911a72bea5508f99dd4537e",
+	"62b04e506ce3010ede70bc247e80bddb",
+	"251aedf920f534f50b7aaf12ececaa6a",
+	"796f215d76aa3e1db1fb24d6fa5032d8",
+	"c21f41ffd5314e235f78fd3efe3e7464",
+}
+
+func TestIsPubliclyPublishedETag_MemberOnlyAssetsAreNotPublic(t *testing.T) {
+	for _, etag := range memberOnlyETags {
+		if IsPubliclyPublishedETag(etag) {
+			t.Errorf("member-only ETag %s is in the public registry", etag)
+		}
+	}
+}
+
+func TestFetchObjectHandler_MemberOnlyAssetSignedOutReturns404(t *testing.T) {
+	r := newFetchObjectRouter()
+	for _, etag := range memberOnlyETags {
+		req := httptest.NewRequest(http.MethodGet, "/fetch-object/"+etag, nil)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("signed-out fetch of member-only ETag %s: want 404, got %d — body=%s", etag, w.Code, w.Body.String())
+		}
+	}
+}
+
+// As in TestFetchObjectHandler_KnownETagPassesGate, storage is not wired, so
+// a request that passes the gate reaches the 500, not the gate's 404.
+func TestFetchObjectHandler_MemberBearerReachesMemberOnlyAsset(t *testing.T) {
+	token, err := middleware.GenerateToken(43, "Member")
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+
+	r := newFetchObjectRouterWithDB(fetchObjectTestDB(t, 43))
+	req := httptest.NewRequest(http.MethodGet, "/fetch-object/"+memberOnlyETags[1], nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("Member bearer + member-only ETag: want 500 (gate passed, storage unwired), got %d — body=%s", w.Code, w.Body.String())
+	}
+}
