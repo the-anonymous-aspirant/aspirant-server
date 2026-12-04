@@ -71,23 +71,75 @@ type payerCandidate struct {
 // tidyPayerName is Decision 6: trim and collapse spaces; a name written all
 // in capitals or all in lower case is capitalised word by word; a name in
 // mixed case is kept as written, because someone wrote it that way.
+//
+// Where a word starts (system_3 #12314, design c83830, amending Decision 6):
+// after a space and after a hyphen ("Anna-Lena"). After an apostrophe only
+// when it is the one apostrophe in its word and more than one letter follows
+// it before the word ends ("O'Brien", "D'Angelo"; not "Max's", not
+// "Rock'n'roll": a word with two is a contraction, not a name prefix).
+//
+// aspirant-client's tidyName is the same rule, for hand entry. Both run one
+// table of cases: the client's tests/e2e/fixtures/payer_tidy_cases.json, of
+// which testdata/payer_tidy_cases.json is a copy.
 func tidyPayerName(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if s == "" || (s != strings.ToUpper(s) && s != strings.ToLower(s)) {
 		return s
 	}
+	runes := []rune(strings.ToLower(s))
 	var b strings.Builder
 	start := true
-	for _, r := range strings.ToLower(s) {
+	for i, r := range runes {
 		if start && unicode.IsLetter(r) {
 			b.WriteRune(unicode.ToUpper(r))
 			start = false
 			continue
 		}
 		b.WriteRune(r)
-		start = r == ' ' || r == '-' || r == '\'' || r == '’'
+		switch {
+		case isNameWordEnd(r):
+			start = true
+		case isNameApostrophe(r):
+			start = apostropheStartsWord(runes, i)
+		default:
+			start = false
+		}
 	}
 	return b.String()
+}
+
+func isNameWordEnd(r rune) bool { return r == ' ' || r == '-' }
+
+func isNameApostrophe(r rune) bool { return r == '\'' || r == '’' }
+
+// apostropheStartsWord is whether the apostrophe at runes[at] starts a new
+// word: it is the one apostrophe in its word, and more than one letter
+// follows it before the word ends.
+func apostropheStartsWord(runes []rune, at int) bool {
+	from := at
+	for from > 0 && !isNameWordEnd(runes[from-1]) {
+		from--
+	}
+	to := at + 1
+	for to < len(runes) && !isNameWordEnd(runes[to]) {
+		to++
+	}
+	apostrophes := 0
+	for _, r := range runes[from:to] {
+		if isNameApostrophe(r) {
+			apostrophes++
+		}
+	}
+	if apostrophes != 1 {
+		return false
+	}
+	letters := 0
+	for _, r := range runes[at+1 : to] {
+		if unicode.IsLetter(r) {
+			letters++
+		}
+	}
+	return letters > 1
 }
 
 // payerEmail is the grouping email of a payment: its sender's email,
