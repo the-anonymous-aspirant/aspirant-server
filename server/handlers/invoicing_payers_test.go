@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -77,6 +78,36 @@ func TestTidyPayerName(t *testing.T) {
 	} {
 		if got := tidyPayerName(in); got != want {
 			t.Errorf("tidyPayerName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestTidyPayerName_SharedTable runs system_3 #12314's table of cases.
+// testdata/payer_tidy_cases.json is a copy of aspirant-client's
+// tests/e2e/fixtures/payer_tidy_cases.json, which the client's tidyName runs
+// too, so hand entry and "Add payers" tidy a name the same way. Change both
+// files together.
+func TestTidyPayerName_SharedTable(t *testing.T) {
+	raw, err := os.ReadFile("testdata/payer_tidy_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Cases []struct {
+			Typed string `json:"typed"`
+			Want  string `json:"want"`
+			Why   string `json:"why"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	if len(file.Cases) != 19 {
+		t.Fatalf("the table holds %d cases, want 19", len(file.Cases))
+	}
+	for _, c := range file.Cases {
+		if got := tidyPayerName(c.Typed); got != c.Want {
+			t.Errorf("tidyPayerName(%q) = %q, want %q (%s)", c.Typed, got, c.Want, c.Why)
 		}
 	}
 }

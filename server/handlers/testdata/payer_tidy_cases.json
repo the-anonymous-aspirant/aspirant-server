@@ -1,0 +1,100 @@
+{
+  "_about": "system_3 #12314: how a payer's name is tidied (design_conventions §3.142 Decision 6, as amended there). aspirant-client's tidyName (src/components/invoicing/payerMatch.js) and aspirant-server's tidyPayerName (server/handlers/invoicing_payers.go) must give `want` for every `typed`. This file is the client's; aspirant-server holds a copy at server/handlers/testdata/payer_tidy_cases.json. Change both together.",
+  "cases": [
+    {
+      "typed": "anna-lena schmidt",
+      "want": "Anna-Lena Schmidt",
+      "why": "a hyphen starts a word"
+    },
+    {
+      "typed": "O'BRIEN",
+      "want": "O'Brien",
+      "why": "an apostrophe with more than one letter after it starts a word"
+    },
+    {
+      "typed": "MAX'S BAR",
+      "want": "Max's Bar",
+      "why": "one letter after the apostrophe: no new word"
+    },
+    {
+      "typed": "rock'n'roll gmbh",
+      "want": "Rock'n'roll Gmbh",
+      "why": "two apostrophes in the word: neither starts one"
+    },
+    {
+      "typed": "jean-luc o’neil",
+      "want": "Jean-Luc O’Neil",
+      "why": "the typographic apostrophe, after a hyphenated first name"
+    },
+    {
+      "typed": "MARA ESEMPIO",
+      "want": "Mara Esempio",
+      "why": "all capitals"
+    },
+    {
+      "typed": "mara esempio",
+      "want": "Mara Esempio",
+      "why": "all lower case"
+    },
+    {
+      "typed": "  MARA   ESEMPIO ",
+      "want": "Mara Esempio",
+      "why": "spaces trimmed and collapsed"
+    },
+    {
+      "typed": "d'angelo",
+      "want": "D'Angelo",
+      "why": "an apostrophe in lower case typing"
+    },
+    {
+      "typed": "ANDREA'S HAARSTUDIO",
+      "want": "Andrea's Haarstudio",
+      "why": "a possessive"
+    },
+    {
+      "typed": "ESEMPIO-ROSSI MARA",
+      "want": "Esempio-Rossi Mara",
+      "why": "a hyphenated surname first"
+    },
+    {
+      "typed": "O'NEILL",
+      "want": "O'Neill",
+      "why": "the server's earlier case"
+    },
+    {
+      "typed": "ÉLISE ÇELIK",
+      "want": "Élise Çelik",
+      "why": "accented capitals"
+    },
+    {
+      "typed": "STRAßE GMBH",
+      "want": "Straße Gmbh",
+      "why": "ß has no one-letter capital, so the name counts as all capitals"
+    },
+    {
+      "typed": "Mara de Esempio",
+      "want": "Mara de Esempio",
+      "why": "mixed case is kept as written"
+    },
+    {
+      "typed": "maRA eSEMPIO",
+      "want": "maRA eSEMPIO",
+      "why": "mixed case is kept as written"
+    },
+    {
+      "typed": "Galerie NORD GmbH",
+      "want": "Galerie NORD GmbH",
+      "why": "mixed case is kept as written"
+    },
+    {
+      "typed": "1234",
+      "want": "1234",
+      "why": "no letters"
+    },
+    {
+      "typed": "",
+      "want": "",
+      "why": "empty"
+    }
+  ]
+}
