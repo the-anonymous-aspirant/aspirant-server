@@ -519,7 +519,7 @@ func ExpensesRowActionHandler(action string) gin.HandlerFunc {
 }
 
 func applyExpenseRowAction(tx *gorm.DB, owner uint, ids []uint, action string) (*rowRefusal, error) {
-	if err := data_models.LockInvoicingBook(tx, owner); err != nil {
+	if err := lockBook(tx, owner); err != nil {
 		return nil, fmt.Errorf("book lock: %w", err)
 	}
 	for _, id := range ascending(ids) {

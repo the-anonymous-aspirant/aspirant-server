@@ -1310,7 +1310,7 @@ func ImportN26ExpensesConfirmHandler(c *gin.Context) {
 	defer tx.RollbackUnlessCommitted()
 	// The book lock, as every expense write takes: two concurrent confirms of
 	// the same rows cannot both pass the exists check.
-	if err := data_models.LockInvoicingBook(tx, owner); err != nil {
+	if err := lockBook(tx, owner); err != nil {
 		tx.Rollback()
 		log.Printf("Error locking for an N26 expense confirm: %v", err)
 		RespondWithError(c, http.StatusInternalServerError, "Error storing expenses")
