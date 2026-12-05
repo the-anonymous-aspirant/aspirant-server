@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"net/http"
+	"time"
 
 	"aspirant-online/server/data_models"
 
@@ -47,7 +48,8 @@ func ExportInvoicesZipHandler(c *gin.Context) {
 			return
 		}
 		name := "Rechnung-" + unsafeFilenameChars.ReplaceAllString(*inv.InvoiceNumber, "_") + ".pdf"
-		w, err := zw.Create(name)
+		// Deflate is what zw.Create used; CreateHeader would store it raw.
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: zipEntryTime(inv)})
 		if err == nil {
 			_, err = w.Write(pdf.Content)
 		}
@@ -67,6 +69,29 @@ func ExportInvoicesZipHandler(c *gin.Context) {
 	}
 	c.Header("Content-Disposition", `attachment; filename="`+exportFilename(invoicesZipBase, "zip")+`"`)
 	c.Data(http.StatusOK, "application/zip", buf.Bytes())
+}
+
+// zipEntryTime is the modified time an invoice's PDF carries in the ZIP: the
+// moment it was issued, on the Berlin clock (system_3 #12309), so the
+// unpacked files show a true date and sort in issue order. A ZIP entry holds
+// it twice: the old local date fields, which Go writes in the time's own zone
+// and many unpackers read alone, and an extended timestamp in UTC. Both say
+// the same moment only when the time is in Berlin's zone here.
+//
+// An invoice with no issued_at takes its issue date at 12:00 Berlin. One with
+// neither gets the zero time, which the ZIP writes as 1980: the issue path
+// sets both in one transaction, so this guards the pointers and does not
+// refuse an export over a date.
+func zipEntryTime(inv data_models.InvoicingInvoice) time.Time {
+	berlin := data_models.BerlinLocation()
+	if inv.IssuedAt != nil {
+		return inv.IssuedAt.In(berlin)
+	}
+	if inv.IssueDate != nil {
+		d := *inv.IssueDate
+		return time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, berlin)
+	}
+	return time.Time{}
 }
 
 type missingPDFError uint
