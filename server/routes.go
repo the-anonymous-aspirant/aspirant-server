@@ -404,6 +404,14 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 		trustedRoutes.GET("/situps/entries", handlers.ValidateUserOrAdmin(situpsOwnerUsername), handlers.GetSitupEntriesHandler)
 		trustedRoutes.PATCH("/situps/entries/:date", handlers.ValidateUserOrAdmin(situpsOwnerUsername), handlers.PatchSitupEntryHandler)
 
+		// The Christmas cards' Play (system_3 #13666): the player's account
+		// and Admin, gated once at the group, as Invoicing is. Play never
+		// returns a word; Control (Admin only, below) does.
+		christmasPlay := trustedRoutes.Group("/christmas", handlers.ValidateUserOrAdmin(handlers.ChristmasPlayerUsername))
+		christmasPlay.GET("/play", handlers.GetChristmasPlayHandler)
+		christmasPlay.GET("/cards/:n/picture", handlers.GetChristmasPictureHandler)
+		christmasPlay.POST("/cards/:n/answer", handlers.PostChristmasAnswerHandler)
+
 		// Invoicing (#8367) — owner + Admin only, gated once at the group.
 		// Each signed-in user keeps their own book (#10054): RequireInvoicingUser
 		// refuses a request with no user, whose reads would reach unowned rows.
@@ -622,14 +630,11 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 			cardgen.GET("/cards/:id/resolved", handlers.ResolveCardHandler)
 		}
 
-		// The Christmas cards (system_3 #12582): admin-only, like the card
-		// editor. Play never returns a word; Control does. The Christmas gate
-		// test walks the whole /christmas prefix.
+		// The Christmas cards' Control (system_3 #12582, #13666): Admin only.
+		// It returns the words. Play is in the member group, for the player
+		// and Admin. The Christmas gate test walks the whole /christmas prefix.
 		christmas := adminRoutes.Group("/christmas")
 		{
-			christmas.GET("/play", handlers.GetChristmasPlayHandler)
-			christmas.GET("/cards/:n/picture", handlers.GetChristmasPictureHandler)
-			christmas.POST("/cards/:n/answer", handlers.PostChristmasAnswerHandler)
 			christmas.GET("/control", handlers.GetChristmasControlHandler)
 			christmas.GET("/control/cards/:n/picture", handlers.GetChristmasControlPictureHandler)
 			christmas.PUT("/control/cards/:n/word", handlers.PutChristmasWordHandler)

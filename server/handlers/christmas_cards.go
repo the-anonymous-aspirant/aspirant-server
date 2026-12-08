@@ -1,10 +1,18 @@
 package handlers
 
-// The Christmas cards (system_3 #12582): an admin-only picture puzzle. Every
-// route is in the Admin group (routes.go, /christmas), walked by
-// TestChristmasRoutes_OnlyAdminPassesTheGate.
+// The Christmas cards (system_3 #12582): a picture puzzle for one player.
+// Since #13666 the two halves have two gates (routes.go, /christmas), both
+// walked by TestChristmasRoutes_PlayerPlaysOnlyAdminControls:
+//   - Play is open to the player's account (ChristmasPlayerUsername) and to
+//     an Admin;
+//   - Control is open to an Admin only.
 //
-// Two halves, and the line between them is the point:
+// There is one hunt, kept under the player's account: Play, the answer,
+// Control's table and "go back" all read and write that account's solves,
+// whoever calls them. A card the admin solves in Play is solved for the
+// player too, and Control's "go back" undoes it.
+//
+// The line between the halves is the point:
 //   - Play (/christmas/play, /christmas/cards/:n/...) never returns a word.
 //     A picture past the player's current card is a 404, the same answer as
 //     a card that does not exist, and the closing sentence comes only once
@@ -40,6 +48,46 @@ import (
 
 // christmasNow is the server's clock; tests set it.
 var christmasNow = func() time.Time { return time.Now().UTC() }
+
+// ChristmasPlayerUsername is the one account the hunt is for (system_3
+// #13666, the operator's c86538): it may play, and its solves are the hunt.
+const ChristmasPlayerUsername = "vinoly"
+
+// errChristmasNoPlayer: the player's account does not exist. Every route
+// answers 500 then, never some other account's progress.
+var errChristmasNoPlayer = errors.New("the player's account is missing")
+
+// christmasHunter is the id of the account whose solves are the hunt.
+func christmasHunter(db *gorm.DB) (uint, error) {
+	var u data_models.User
+	err := db.Select("id").Where("username = ?", ChristmasPlayerUsername).First(&u).Error
+	if gorm.IsRecordNotFoundError(err) {
+		return 0, errChristmasNoPlayer
+	}
+	if err != nil {
+		return 0, err
+	}
+	return u.ID, nil
+}
+
+// christmasHunt is the hunt's progress, as christmasSolved reads it.
+func christmasHunt(db *gorm.DB) (uint, int, map[int]time.Time, error) {
+	id, err := christmasHunter(db)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	solved, at, err := christmasSolved(db, id)
+	return id, solved, at, err
+}
+
+// christmasProgressFailed answers a failed read of the hunt.
+func christmasProgressFailed(c *gin.Context, err error) {
+	if errors.Is(err, errChristmasNoPlayer) {
+		RespondWithError(c, http.StatusInternalServerError, "The player's account is missing")
+		return
+	}
+	RespondWithError(c, http.StatusInternalServerError, "Could not read the progress")
+}
 
 const (
 	christmasPictureField   = "picture"
@@ -142,16 +190,28 @@ func christmasUTC(t *time.Time) *time.Time {
 	return &u
 }
 
+// christmasNextOpens is when the card after n opens, if that is still to
+// come (system_3 #13666): only the time, nothing else about that card.
+func christmasNextOpens(cards map[int]data_models.ChristmasCard, n int, now time.Time) *time.Time {
+	if n >= data_models.ChristmasCardCount {
+		return nil
+	}
+	next, ok := cards[n+1]
+	if !ok || next.OpensAt == nil || !next.OpensAt.After(now) {
+		return nil
+	}
+	return christmasUTC(next.OpensAt)
+}
+
 // GetChristmasPlayHandler handles GET /christmas/play: the card the player is
 // on, or, once every card is solved, the closing sentence and the cards. `now`
 // is the server's clock, so a countdown to a card's opening can run on it.
 func GetChristmasPlayHandler(c *gin.Context) {
 	now := christmasNow()
 	db := c.MustGet("db").(*gorm.DB)
-	userID := c.MustGet("user_id").(uint)
-	solved, _, err := christmasSolved(db, userID)
+	_, solved, _, err := christmasHunt(db)
 	if err != nil {
-		RespondWithError(c, http.StatusInternalServerError, "Could not read the progress")
+		christmasProgressFailed(c, err)
 		return
 	}
 	cards, err := christmasCards(db)
@@ -175,7 +235,7 @@ func GetChristmasPlayHandler(c *gin.Context) {
 	}
 	n := solved + 1
 	c.JSON(http.StatusOK, gin.H{"total": total, "done": false, "current": n,
-		"card": christmasPlayCardOf(n, cards[n], now), "now": now})
+		"card": christmasPlayCardOf(n, cards[n], now), "next_opens_at": christmasNextOpens(cards, n, now), "now": now})
 }
 
 // serveChristmasPicture writes a card's stored bytes, or 404. With
@@ -196,7 +256,7 @@ func serveChristmasPicture(c *gin.Context, db *gorm.DB, n int, mustBeOpen bool) 
 }
 
 // GetChristmasPictureHandler handles GET /christmas/cards/:n/picture: a card
-// up to the player's current one, else 404 (not 403: a locked card must not
+// up to the hunt's current one, else 404 (not 403: a locked card must not
 // read differently from a missing one). The current card is a 404 too until
 // it opens; a solved card stays shown.
 func GetChristmasPictureHandler(c *gin.Context) {
@@ -205,9 +265,9 @@ func GetChristmasPictureHandler(c *gin.Context) {
 		return
 	}
 	db := c.MustGet("db").(*gorm.DB)
-	solved, _, err := christmasSolved(db, c.MustGet("user_id").(uint))
+	_, solved, _, err := christmasHunt(db)
 	if err != nil {
-		RespondWithError(c, http.StatusInternalServerError, "Could not read the progress")
+		christmasProgressFailed(c, err)
 		return
 	}
 	if n > solved+1 {
@@ -239,10 +299,9 @@ func PostChristmasAnswerHandler(c *gin.Context) {
 		return
 	}
 	db := c.MustGet("db").(*gorm.DB)
-	userID := c.MustGet("user_id").(uint)
-	solved, _, err := christmasSolved(db, userID)
+	userID, solved, _, err := christmasHunt(db)
 	if err != nil {
-		RespondWithError(c, http.StatusInternalServerError, "Could not read the progress")
+		christmasProgressFailed(c, err)
 		return
 	}
 	if n != solved+1 {
@@ -287,10 +346,10 @@ type christmasControlCard struct {
 	OpensAt    *time.Time `json:"opens_at"`
 }
 
-func christmasControl(c *gin.Context, db *gorm.DB, userID uint) {
-	solved, at, err := christmasSolved(db, userID)
+func christmasControl(c *gin.Context, db *gorm.DB) {
+	_, solved, at, err := christmasHunt(db)
 	if err != nil {
-		RespondWithError(c, http.StatusInternalServerError, "Could not read the progress")
+		christmasProgressFailed(c, err)
 		return
 	}
 	cards, err := christmasCards(db)
@@ -321,9 +380,9 @@ func christmasControl(c *gin.Context, db *gorm.DB, userID uint) {
 }
 
 // GetChristmasControlHandler handles GET /christmas/control: every card with
-// its word, and the requesting admin's own progress.
+// its word, and the hunt's progress.
 func GetChristmasControlHandler(c *gin.Context) {
-	christmasControl(c, c.MustGet("db").(*gorm.DB), c.MustGet("user_id").(uint))
+	christmasControl(c, c.MustGet("db").(*gorm.DB))
 }
 
 // GetChristmasControlPictureHandler handles GET
@@ -381,7 +440,7 @@ func PutChristmasWordHandler(c *gin.Context) {
 		RespondWithError(c, http.StatusInternalServerError, "Could not save the word")
 		return
 	}
-	christmasControl(c, db, c.MustGet("user_id").(uint))
+	christmasControl(c, db)
 }
 
 // PutChristmasPictureHandler handles PUT /christmas/control/cards/:n/picture,
@@ -432,7 +491,7 @@ func PutChristmasPictureHandler(c *gin.Context) {
 		RespondWithError(c, http.StatusInternalServerError, "Could not save the picture")
 		return
 	}
-	christmasControl(c, db, c.MustGet("user_id").(uint))
+	christmasControl(c, db)
 }
 
 type christmasSentenceRequest struct {
@@ -455,7 +514,7 @@ func PutChristmasSentenceHandler(c *gin.Context) {
 		RespondWithError(c, http.StatusInternalServerError, "Could not save the sentence")
 		return
 	}
-	christmasControl(c, db, c.MustGet("user_id").(uint))
+	christmasControl(c, db)
 }
 
 type christmasResetRequest struct {
@@ -463,7 +522,7 @@ type christmasResetRequest struct {
 }
 
 // PostChristmasResetHandler handles POST /christmas/control/reset {to}: the
-// requesting admin goes back to card `to`; cards from `to` on are locked again
+// hunt goes back to card `to`; cards from `to` on are locked again
 // and their solve times cleared.
 func PostChristmasResetHandler(c *gin.Context) {
 	var req christmasResetRequest
@@ -472,12 +531,16 @@ func PostChristmasResetHandler(c *gin.Context) {
 		return
 	}
 	db := c.MustGet("db").(*gorm.DB)
-	userID := c.MustGet("user_id").(uint)
-	if err := db.Where("user_id = ? AND number >= ?", userID, req.To).Delete(&data_models.ChristmasSolve{}).Error; err != nil {
+	hunter, err := christmasHunter(db)
+	if err != nil {
+		christmasProgressFailed(c, err)
+		return
+	}
+	if err := db.Where("user_id = ? AND number >= ?", hunter, req.To).Delete(&data_models.ChristmasSolve{}).Error; err != nil {
 		RespondWithError(c, http.StatusInternalServerError, "Could not go back")
 		return
 	}
-	christmasControl(c, db, userID)
+	christmasControl(c, db)
 }
 
 type christmasOpensRequest struct {
@@ -522,5 +585,5 @@ func PutChristmasOpensHandler(c *gin.Context) {
 		RespondWithError(c, http.StatusInternalServerError, "Could not save the opening times")
 		return
 	}
-	christmasControl(c, db, c.MustGet("user_id").(uint))
+	christmasControl(c, db)
 }
