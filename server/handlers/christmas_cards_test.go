@@ -25,13 +25,34 @@ import (
 // Invented words only: this repository is public (system_3 #12582).
 var christmasTestWords = []string{"Alpha", "Bravo two", "charlie", "Delta", "Echo", "Fox trot", "Golf"}
 
+// The player's account is user 1 and an admin's is user 2 (system_3 #13666:
+// the hunt is kept under the player's account).
+const (
+	christmasTestPlayer uint = 1
+	christmasTestAdmin  uint = 2
+)
+
 func christmasTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db := christmasTestDBNoPlayer(t)
+	for id, name := range map[uint]string{christmasTestPlayer: ChristmasPlayerUsername, christmasTestAdmin: "an_admin"} {
+		u := data_models.User{Username: name, Email: name + "@example.test"}
+		u.ID = id
+		if err := db.Create(&u).Error; err != nil {
+			t.Fatalf("seeding %s: %v", name, err)
+		}
+	}
+	return db
+}
+
+// christmasTestDBNoPlayer has the tables and no player's account.
+func christmasTestDBNoPlayer(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open("sqlite3", ":memory:")
 	if err != nil {
 		t.Fatalf("failed to open test db: %v", err)
 	}
-	if err := db.AutoMigrate(&data_models.ChristmasCard{}, &data_models.ChristmasSolve{}, &data_models.ChristmasSetting{}).Error; err != nil {
+	if err := db.AutoMigrate(&data_models.User{}, &data_models.ChristmasCard{}, &data_models.ChristmasSolve{}, &data_models.ChristmasSetting{}).Error; err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
@@ -276,14 +297,119 @@ func TestChristmasAnswer_CardNotReady(t *testing.T) {
 	}
 }
 
-// Progress is per user.
-func TestChristmasProgress_PerUser(t *testing.T) {
+// #13666: there is one hunt, the player's. A card the admin solves in Play is
+// solved for the player, Control shows the player's progress, and Control's
+// "go back" moves the player.
+func TestChristmasProgress_OneHuntThePlayers(t *testing.T) {
 	db := christmasTestDB(t)
-	one := christmasTestRouter(db, 1)
-	christmasSetUp(t, one)
-	christmasAnswer(t, one, 1, "alpha")
-	if got := christmasPlay(t, christmasTestRouter(db, 2))["current"]; got != float64(1) {
-		t.Fatalf("user 2 starts on %v", got)
+	player := christmasTestRouter(db, christmasTestPlayer)
+	admin := christmasTestRouter(db, christmasTestAdmin)
+	christmasSetUp(t, admin)
+
+	christmasAnswer(t, player, 1, "alpha")
+	if got := christmasPlay(t, admin)["current"]; got != float64(2) {
+		t.Fatalf("the admin's Play after the player solved card 1: on %v, want 2", got)
+	}
+	christmasAnswer(t, admin, 2, "bravo two")
+	christmasAnswer(t, player, 3, "charlie")
+	if got := christmasPlay(t, player)["current"]; got != float64(4) {
+		t.Fatalf("the player after the admin solved card 2: on %v, want 4", got)
+	}
+	var solves []data_models.ChristmasSolve
+	db.Find(&solves)
+	for _, s := range solves {
+		if s.UserID != christmasTestPlayer {
+			t.Fatalf("a solve stored under user %d, want the player's %d", s.UserID, christmasTestPlayer)
+		}
+	}
+
+	var ctl struct {
+		Solved int `json:"solved"`
+	}
+	w := christmasDo(t, admin, http.MethodGet, "/christmas/control", nil)
+	json.Unmarshal(w.Body.Bytes(), &ctl)
+	if w.Code != http.StatusOK || ctl.Solved != 3 {
+		t.Fatalf("Control shows %d solved (%d), want the player's 3", ctl.Solved, w.Code)
+	}
+	// The admin has no solves of their own: the hunt's current card's picture
+	// is still the admin's to see (plan review c86581, finding 1).
+	if w := christmasDo(t, admin, http.MethodGet, "/christmas/cards/4/picture", nil); w.Code != http.StatusOK {
+		t.Fatalf("the admin's picture of the hunt's current card 4: %d", w.Code)
+	}
+	if w := christmasDo(t, admin, http.MethodGet, "/christmas/cards/5/picture", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("the admin's picture of card 5, past the hunt: %d", w.Code)
+	}
+	// Each Control write answers with the hunt's progress.
+	w = christmasDo(t, admin, http.MethodPut, "/christmas/control/sentence", gin.H{"sentence": "Another invented line."})
+	json.Unmarshal(w.Body.Bytes(), &ctl)
+	if w.Code != http.StatusOK || ctl.Solved != 3 {
+		t.Fatalf("a Control write answers %d solved (%d), want the player's 3", ctl.Solved, w.Code)
+	}
+	if w := christmasDo(t, admin, http.MethodPost, "/christmas/control/reset", gin.H{"to": 2}); w.Code != http.StatusOK {
+		t.Fatalf("reset: %d %s", w.Code, w.Body.String())
+	}
+	if got := christmasPlay(t, player)["current"]; got != float64(2) {
+		t.Fatalf("the player after going back to 2: on %v", got)
+	}
+}
+
+// Without the player's account every route answers 500 and says so; it never
+// falls back to the caller's own progress.
+func TestChristmasProgress_NoPlayerAccount(t *testing.T) {
+	r := christmasTestRouter(christmasTestDBNoPlayer(t), christmasTestAdmin)
+	for _, tc := range []struct {
+		method, path string
+		body         interface{}
+	}{
+		{http.MethodGet, "/christmas/play", nil},
+		{http.MethodGet, "/christmas/cards/1/picture", nil},
+		{http.MethodPost, "/christmas/cards/1/answer", gin.H{"answer": "alpha"}},
+		{http.MethodGet, "/christmas/control", nil},
+		{http.MethodPost, "/christmas/control/reset", gin.H{"to": 1}},
+	} {
+		w := christmasDo(t, r, tc.method, tc.path, tc.body)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "The player's account is missing") {
+			t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
+		}
+	}
+}
+
+// #13666: while a card is current, Play carries when the next card opens, if
+// that is still to come, and nothing else about it. On card 7 there is none.
+func TestChristmasPlay_NextOpensAt(t *testing.T) {
+	christmasAt(t, time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
+	r := christmasTestRouter(christmasTestDB(t), christmasTestPlayer)
+	christmasSetUp(t, r)
+	if got := christmasPlay(t, r); got["next_opens_at"] != nil {
+		t.Fatalf("no times set: next_opens_at %v", got["next_opens_at"])
+	}
+	week := []interface{}{}
+	for d := 19; d <= 25; d++ {
+		week = append(week, fmt.Sprintf("2026-12-%02dT00:00:00+01:00", d))
+	}
+	if w := christmasOpens(t, r, week); w.Code != http.StatusOK {
+		t.Fatalf("opens: %d %s", w.Code, w.Body.String())
+	}
+	play := christmasPlay(t, r)
+	if play["current"] != float64(1) || play["next_opens_at"] != "2026-12-19T23:00:00Z" {
+		t.Fatalf("on card 1: %v", play)
+	}
+	if strings.Contains(christmasDo(t, r, http.MethodGet, "/christmas/play", nil).Body.String(), "Bravo") {
+		t.Fatal("Play carries card 2's word")
+	}
+	christmasAt(t, time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC))
+	for i := 0; i < 6; i++ {
+		christmasAnswer(t, r, i+1, christmasTestWords[i])
+	}
+	play = christmasPlay(t, r)
+	if v, ok := play["next_opens_at"]; play["current"] != float64(7) || !ok || v != nil {
+		t.Fatalf("on card 7: %v", play)
+	}
+	christmasAt(t, time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
+	christmasDo(t, r, http.MethodPost, "/christmas/control/reset", gin.H{"to": 2})
+	christmasAt(t, time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC))
+	if play := christmasPlay(t, r); play["current"] != float64(2) || play["next_opens_at"] != nil {
+		t.Fatalf("on card 2 after card 3 opened: %v", play)
 	}
 }
 
