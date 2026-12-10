@@ -232,7 +232,11 @@ func buildPayerCandidates(ps []data_models.InvoicingPayment, clients []data_mode
 			row.Totals = append(row.Totals, payerCurrencyTotal{Currency: cur, Cents: cents})
 		}
 		sort.Slice(row.Totals, func(i, j int) bool { return row.Totals[i].Currency < row.Totals[j].Currency })
-		row.SameClient = sameClientFor(row.PayPalEmail, row.Payer, clients)
+		fieldName := row.TidiedName
+		if fieldName == "" {
+			fieldName = row.Payer
+		}
+		row.SameClient = sameClientFor(row.PayPalEmail, fieldName, clients)
 		row.CarriesIBAN = row.iban != "" && !row.mixedIBAN && !clientHasIBAN(clients, row.iban)
 		out = append(out, *row)
 	}
@@ -261,7 +265,8 @@ func clientRef(cl data_models.InvoicingClient) *payerClientRef {
 }
 
 // sameClientFor finds the book client a payer already is: one whose PayPal
-// email is the payer's, else one whose name is "the same" (Decision 4).
+// email is the payer's, else the one sameClientByName gives for its name.
+// name is the text the row's field starts with: the tidied payer name.
 func sameClientFor(email, name string, clients []data_models.InvoicingClient) *payerClientRef {
 	if email != "" {
 		for _, cl := range clients {
@@ -270,12 +275,42 @@ func sameClientFor(email, name string, clients []data_models.InvoicingClient) *p
 			}
 		}
 	}
-	for _, cl := range clients {
-		if sameClientName(cl.Name, name) {
-			return clientRef(cl)
-		}
+	if cl := sameClientByName(name, clients); cl != nil {
+		return clientRef(*cl)
 	}
 	return nil
+}
+
+// sameClientByName is ruling 5's three steps (system_3 #12360) for the
+// clients whose names are "the same" as name. More than one can be, since
+// "Add client" never compared names. Step 1: a client spelled letter for
+// letter as name (spacedName) wins. Step 2: if none is, and the same clients
+// are spelled in more than one way, the dialog asks which; nil, so the row
+// names no client. Step 3: if they are all spelled alike, the first in the
+// book's order. nil too when no client is the same.
+func sameClientByName(name string, clients []data_models.InvoicingClient) *data_models.InvoicingClient {
+	var same []int
+	for i := range clients {
+		if sameClientName(clients[i].Name, name) {
+			same = append(same, i)
+		}
+	}
+	if len(same) == 0 {
+		return nil
+	}
+	want := spacedName(name)
+	for _, i := range same {
+		if spacedName(clients[i].Name) == want {
+			return &clients[i]
+		}
+	}
+	first := spacedName(clients[same[0]].Name)
+	for _, i := range same[1:] {
+		if spacedName(clients[i].Name) != first {
+			return nil
+		}
+	}
+	return &clients[same[0]]
 }
 
 // ListPayerCandidatesHandler is GET /invoicing/payers/candidates: the rows
@@ -493,6 +528,9 @@ func AddPayersHandler(c *gin.Context) {
 					c.JSON(http.StatusConflict, gin.H{
 						"error":  ErrorDetail{Code: "client_exists", Message: fmt.Sprintf("payers[%d]: %s is already in your client book", i, clients[k].Name)},
 						"client": clients[k],
+						// The refused row, so the dialog can offer the client
+						// at that row's field (system_3 #12360, ruling 8).
+						"row": i,
 					})
 					return
 				}

@@ -1,0 +1,337 @@
+[
+  {
+    "a": "Mara Esempio",
+    "b": "MARA ESEMPIO",
+    "state": "same"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "mara  esempio.",
+    "state": "same"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mára Ésempio",
+    "state": "same"
+  },
+  {
+    "a": "Mara E.",
+    "b": "Mara E",
+    "state": "same"
+  },
+  {
+    "a": "Esempio Mara",
+    "b": "Mara Esempio",
+    "state": "close"
+  },
+  {
+    "a": "Mara E.",
+    "b": "Mara Esempio",
+    "state": "close"
+  },
+  {
+    "a": "M. Esempio",
+    "b": "Mara Esempio",
+    "state": "close"
+  },
+  {
+    "a": "Mara Esmepio",
+    "b": "Mara Esempio",
+    "state": "close"
+  },
+  {
+    "a": "Renée Fittizio",
+    "b": "Renee Carla Fittizio",
+    "state": "close"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mara Lucia Anna Esempio",
+    "state": "close"
+  },
+  {
+    "a": "Ana Maria Beispiel",
+    "b": "Ana Maria Lucia Beispiel",
+    "state": "close"
+  },
+  {
+    "a": "Ana Clara Beispiel",
+    "b": "Ana Maria Lucia Beispiel",
+    "state": "different"
+  },
+  {
+    "a": "Mara Rossi",
+    "b": "Mara Esempio",
+    "state": "different"
+  },
+  {
+    "a": "Mara Rossi",
+    "b": "Mara Lucia Esempio",
+    "state": "different"
+  },
+  {
+    "a": "Lia Esempio",
+    "b": "Mara Lucia Esempio",
+    "state": "different"
+  },
+  {
+    "a": "Fittizio",
+    "b": "Renee Carla Fittizio",
+    "state": "different"
+  },
+  {
+    "a": "Anna-Lena Schmidt",
+    "b": "Anna Lena Schmidt",
+    "state": "same"
+  },
+  {
+    "a": "Li-Na Wu",
+    "b": "Li Na Wu",
+    "state": "same"
+  },
+  {
+    "a": "A-B Co",
+    "b": "A B Co",
+    "state": "same"
+  },
+  {
+    "a": "Galerie Nord",
+    "b": "galerie-nord",
+    "state": "same"
+  },
+  {
+    "a": "Esempio-Rossi, Mara",
+    "b": "Esempio Rossi Mara",
+    "state": "same"
+  },
+  {
+    "a": "Mara Esempio-Rossi",
+    "b": "Esempio-Rossi, Mara",
+    "state": "close"
+  },
+  {
+    "a": "Anna-Lena Schmidt",
+    "b": "Annalena Schmidt",
+    "state": "close"
+  },
+  {
+    "a": "Anna Lena Schmidt",
+    "b": "Annalena Schmidt",
+    "state": "close"
+  },
+  {
+    "a": "Li Na Wu",
+    "b": "Lina Wu",
+    "state": "close"
+  },
+  {
+    "a": "Jo-Jo",
+    "b": "Jojo",
+    "state": "close"
+  },
+  {
+    "a": "Galerie Nord",
+    "b": "GalerieNord",
+    "state": "close"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "maraesempio",
+    "state": "close"
+  },
+  {
+    "a": "O'Neil",
+    "b": "ONeil",
+    "state": "same"
+  },
+  {
+    "a": "O'Neil",
+    "b": "O’Neil",
+    "state": "same"
+  },
+  {
+    "a": "O'Neil",
+    "b": "O‘Neil",
+    "state": "same"
+  },
+  {
+    "a": "D'Arcy",
+    "b": "DArcy",
+    "state": "same"
+  },
+  {
+    "a": "Max's Bar",
+    "b": "Maxs Bar",
+    "state": "same"
+  },
+  {
+    "a": "Rock'n'Roll GmbH",
+    "b": "Rocknroll GmbH",
+    "state": "same"
+  },
+  {
+    "a": "O'Neil",
+    "b": "O Neil",
+    "state": "close"
+  },
+  {
+    "a": "O'Brien",
+    "b": "O Brien",
+    "state": "close"
+  },
+  {
+    "a": "Max's Bar",
+    "b": "Max s Bar",
+    "state": "close"
+  },
+  {
+    "a": "Dr. Beispiel",
+    "b": "Dr Beispiel",
+    "state": "same"
+  },
+  {
+    "a": "Dr.Beispiel",
+    "b": "Dr. Beispiel",
+    "state": "same"
+  },
+  {
+    "a": "A.B. Co",
+    "b": "A B Co",
+    "state": "same"
+  },
+  {
+    "a": "A.B. Co",
+    "b": "AB Co",
+    "state": "close"
+  },
+  {
+    "a": "e.on",
+    "b": "eon",
+    "state": "close"
+  },
+  {
+    "a": "e.on",
+    "b": "E.ON",
+    "state": "same"
+  },
+  {
+    "a": "Verein e.V.",
+    "b": "Verein eV",
+    "state": "close"
+  },
+  {
+    "a": "Verein e.V.",
+    "b": "Verein e V",
+    "state": "same"
+  },
+  {
+    "a": "Esempio, Mara",
+    "b": "Esempio Mara",
+    "state": "same"
+  },
+  {
+    "a": "Esempio,Mara",
+    "b": "Esempio Mara",
+    "state": "same"
+  },
+  {
+    "a": "Esempio, Mara",
+    "b": "Mara Esempio",
+    "state": "close"
+  },
+  {
+    "a": "Li Wu",
+    "b": "Li Wo",
+    "state": "different"
+  },
+  {
+    "a": "Ana B",
+    "b": "Ana C",
+    "state": "different"
+  },
+  {
+    "a": "Jörg Müller",
+    "b": "Joerg Mueller",
+    "state": "close"
+  },
+  {
+    "a": "Jörg Weiß",
+    "b": "Joerg Weiss",
+    "state": "different"
+  },
+  {
+    "a": "Anna Weiß",
+    "b": "ANNA WEISS",
+    "state": "close"
+  },
+  {
+    "a": "Weiß",
+    "b": "Weiss",
+    "state": "different"
+  },
+  {
+    "a": "Böhm",
+    "b": "Boehm",
+    "state": "different"
+  },
+  {
+    "a": "Anna Kuhn",
+    "b": "Anna Kühn",
+    "state": "same"
+  },
+  {
+    "a": "Max´s Bar",
+    "b": "Max's Bar",
+    "state": "same"
+  },
+  {
+    "a": "O´Neil",
+    "b": "O'Neil",
+    "state": "same"
+  },
+  {
+    "a": "O`Neil",
+    "b": "O'Neil",
+    "state": "same"
+  },
+  {
+    "a": "OʼNeil",
+    "b": "O'Neil",
+    "state": "same"
+  },
+  {
+    "a": "Anna–Lena Schmidt",
+    "b": "Anna-Lena Schmidt",
+    "state": "same"
+  },
+  {
+    "a": "Jo‑Jo",
+    "b": "Jo-Jo",
+    "state": "same"
+  },
+  {
+    "a": "Jo—Jo",
+    "b": "Jo Jo",
+    "state": "same"
+  },
+  {
+    "a": "Jean–Luc Picard",
+    "b": "Jeanluc P.",
+    "state": "close"
+  },
+  {
+    "a": "タカダ",
+    "b": "タカタ",
+    "state": "different"
+  },
+  {
+    "a": "สุนี",
+    "b": "สินี",
+    "state": "different"
+  },
+  {
+    "a": "...",
+    "b": "-",
+    "state": "different"
+  }
+]

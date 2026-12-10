@@ -174,6 +174,94 @@ func TestPayerCandidates_SameClientIsSurfaced(t *testing.T) {
 	}
 }
 
+// #12360: rows group by the words form. "O'Neil" and "ONeil" are one row;
+// "O'Neil" and "O Neil" are two, since they are close, not the same.
+// A payment whose payer is only an apostrophe has no name.
+func TestPayerCandidates_GroupByWordsForm(t *testing.T) {
+	f := newPayerFixture(t)
+	u := uint(invoiceFixtureUser)
+	f.pay(t, u, "n26", "O'Neil", "", "uncategorised", 1000, 1)
+	f.pay(t, u, "n26", "ONeil", "", "uncategorised", 1000, 2)
+	f.pay(t, u, "n26", "O Neil", "", "uncategorised", 1000, 3)
+	f.pay(t, u, "n26", "\u2018", "", "uncategorised", 1000, 4)
+	r := f.candidates(t)
+	if len(r.Payers) != 2 {
+		t.Fatalf("rows: %+v", r.Payers)
+	}
+	counts := map[string]int{}
+	for _, row := range r.Payers {
+		counts[normalisePayerName(row.Payer)] = row.PaymentCount
+	}
+	if counts["oneil"] != 2 || counts["o neil"] != 1 {
+		t.Errorf("O'Neil and ONeil share a row, O Neil has its own: %v", counts)
+	}
+	if r.LeftOut[payerLeftOutNoName] != 1 {
+		t.Errorf("a payer of only an apostrophe is left out as having no name: %v", r.LeftOut)
+	}
+}
+
+// #12360 ruling 5, on the server: a row's client follows the three steps on
+// its tidied name. Each payer gets a fixture of its own: "ANNA-LENA SCHMIDT"
+// and "Anna.Lena Schmidt" have one words form, so in one book they would
+// share a row.
+func TestPayerCandidates_SameClientSteps(t *testing.T) {
+	for _, tc := range []struct {
+		payer string
+		want  string // the client's name, or "" for none
+		why   string
+	}{
+		{"ANNA-LENA SCHMIDT", "Anna-Lena Schmidt", "tidies to Anna-Lena Schmidt, letter for letter that client (step 1)"},
+		{"Anna Lena  Schmidt", "Anna Lena Schmidt", "spaces do not count as spelling (step 1)"},
+		{"Anna.Lena Schmidt", "", "a third spelling of two clients, so it is asked, not named (step 2)"},
+		{"annalena-schmidt", "", "close to both, the same as neither"},
+	} {
+		t.Run(tc.payer, func(t *testing.T) {
+			f := newPayerFixture(t)
+			u := uint(invoiceFixtureUser)
+			for _, name := range []string{"Anna-Lena Schmidt", "Anna Lena Schmidt"} {
+				if err := f.db.Create(&data_models.InvoicingClient{OwnerUserID: u, Name: name}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.pay(t, u, "n26", tc.payer, "", "uncategorised", 1000, 1)
+			r := f.candidates(t)
+			if len(r.Payers) != 1 {
+				t.Fatalf("rows: %+v", r.Payers)
+			}
+			c := r.Payers[0].SameClient
+			switch {
+			case tc.want == "" && c != nil:
+				t.Errorf("%s: got %+v", tc.why, c)
+			case tc.want != "" && (c == nil || c.Name != tc.want):
+				t.Errorf("%s: got %+v", tc.why, c)
+			}
+		})
+	}
+}
+
+// #12360 ruling 8: the "Add payers" 409 says which row it refused.
+func TestAddPayers_ClientExistsCarriesTheRow(t *testing.T) {
+	f := newPayerFixture(t)
+	u := uint(invoiceFixtureUser)
+	m1 := f.pay(t, u, "n26", "Mara Esempio", "", "uncategorised", 1000, 1)
+	m2 := f.pay(t, u, "n26", "G-Nord", "", "uncategorised", 1000, 2)
+	code, body := addPayers(f, fmt.Sprintf(`{"payers":[{"payment_ids":[%d],"new_client_name":"Mara Esempio"},{"payment_ids":[%d],"new_client_name":"Galerie-Nord"}]}`, m1, m2))
+	if code != http.StatusConflict {
+		t.Fatalf("want 409, got %d %s", code, body)
+	}
+	var r struct {
+		Error  ErrorDetail                 `json:"error"`
+		Row    *int                        `json:"row"`
+		Client data_models.InvoicingClient `json:"client"`
+	}
+	if err := json.Unmarshal([]byte(body), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Error.Code != "client_exists" || r.Row == nil || *r.Row != 1 || r.Client.ID != f.clientID {
+		t.Errorf("want client_exists at row 1 carrying Galerie Nord: %s", body)
+	}
+}
+
 func addPayers(f *payerFixture, body string) (int, string) {
 	w := invoicingDo(f.r, "POST", "/invoicing/payers", body)
 	return w.Code, w.Body.String()
