@@ -2,13 +2,10 @@ package handlers
 
 import (
 	"strings"
-	"unicode"
 
 	"aspirant-online/server/data_models"
 
 	"github.com/jinzhu/gorm"
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -17,25 +14,60 @@ import (
 // same" as a client already in the book, so the hand-entry create and the
 // payers dialog (#10539-A2) never disagree about it.
 
-// payerNamePunctuation is dropped before names are compared: "Mara E." and
-// "Mara E" are one name, as are "Esempio-Rossi" and "Esempio Rossi".
-var payerNamePunctuation = strings.NewReplacer(".", " ", ",", " ", "-", " ", "'", " ", "’", " ")
+// The words form of a name (system_3 #12360, ruling 1, amending §3.142
+// Decision 4): the one form both sides compare, so "the same" here is "the
+// same" in the client's payerMatch.js. In this order: NFD; the combining
+// marks U+0300 to U+036F taken out, and no other mark (category Mn also holds
+// marks that are letters in other scripts, which made "タカダ" and "タカタ"
+// the same); lower case; the apostrophes taken out; a full stop, a comma and
+// each hyphen read as a space; runs of white space as one space; the ends
+// trimmed. "Anna-Lena Schmidt" gives "anna lena schmidt", "O'Neil" gives
+// "oneil", "A.B. Co" gives "a b co".
 
-// normalisePayerName folds a name for comparison: case folded, accents
-// stripped ("Mára" → "mara"), the punctuation above dropped and runs of
-// whitespace collapsed to one space. It is never shown or stored; the name
-// as typed is what is saved.
+// payerNameApostrophes: ' ’ ‘ ´ ` ʼ ′ (U+0027, U+2019, U+2018, U+00B4,
+// U+0060, U+02BC, U+2032).
+const payerNameApostrophes = "\u0027\u2019\u2018\u00b4\u0060\u02bc\u2032"
+
+// payerNameSpacers: the full stop, the comma, and the hyphens - ‐ ‑ – —
+// (U+002D, U+2010, U+2011, U+2013, U+2014).
+const payerNameSpacers = ".,\u002d\u2010\u2011\u2013\u2014"
+
+// normalisePayerName is a name's words form. It is never shown or stored;
+// the name as typed is what is saved.
 func normalisePayerName(s string) string {
-	stripped, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
-	if err != nil {
-		stripped = s
+	var b strings.Builder
+	for _, r := range strings.ToLower(stripCombiningMarks(norm.NFD.String(s))) {
+		switch {
+		case strings.ContainsRune(payerNameApostrophes, r):
+		case strings.ContainsRune(payerNameSpacers, r):
+			b.WriteRune(' ')
+		default:
+			b.WriteRune(r)
+		}
 	}
-	stripped = payerNamePunctuation.Replace(strings.ToLower(stripped))
-	return strings.Join(strings.Fields(stripped), " ")
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// stripCombiningMarks takes out U+0300 to U+036F, the marks NFD splits an
+// accented Latin, Greek or Cyrillic letter into.
+func stripCombiningMarks(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 0x0300 && r <= 0x036f {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// spacedName is a name as it is spelled, for "letter for letter" (ruling 5,
+// step 1): NFC, the ends trimmed and runs of white space as one space.
+// Capitals count.
+func spacedName(s string) string {
+	return strings.Join(strings.Fields(norm.NFC.String(s)), " ")
 }
 
 // sameClientName reports whether two names are the same payer under
-// Decision 4: their normalised forms are equal and not empty.
+// Decision 4: their words forms are equal and not empty.
 func sameClientName(a, b string) bool {
 	na := normalisePayerName(a)
 	return na != "" && na == normalisePayerName(b)
