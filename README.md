@@ -63,6 +63,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed diagrams.
 | `DB_PASSWORD` | Yes | -- | PostgreSQL password |
 | `DB_NAME` | Yes | -- | PostgreSQL database |
 | `DB_PORT` | No | 5432 | PostgreSQL port |
+| `JWT_SECRET` | Yes | -- | Signs login tokens. At least 32 bytes and not a known placeholder, or the server refuses to start (`openssl rand -base64 32`) |
 | `GIN_MODE` | No | debug | `debug` or `release` |
 | `TRANSCRIBER_URL` | No | `http://transcriber:8000` | Transcriber service |
 | `COMMANDER_URL` | No | `http://commander:8000` | Commander service |
