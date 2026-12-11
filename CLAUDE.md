@@ -24,8 +24,8 @@
 ### Local Development
 
 ```bash
-# Copy and configure environment
-cp .env.example .env   # then fill in values
+# Configure environment: create .env with DB_HOST, DB_USER, DB_PASSWORD,
+# DB_NAME (and optionally DB_PORT); main.go loads it from the working directory
 
 # Run directly
 go run main.go
@@ -37,15 +37,11 @@ go build -o main . && ./main
 ### Docker
 
 ```bash
-docker build \
-  --build-arg DB_USER=... \
-  --build-arg DB_HOST=... \
-  --build-arg DB_PASSWORD=... \
-  --build-arg DB_NAME=... \
-  --build-arg DB_PORT=5432 \
+docker build -f Dockerfile-Server \
+  --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) \
   -t aspirant-server .
 
-docker run -p 8080:8080 aspirant-server
+docker run -p 8080:8080 --env-file .env aspirant-server
 ```
 
 ## Port
