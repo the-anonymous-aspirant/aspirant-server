@@ -59,6 +59,11 @@ type payerCandidate struct {
 	// PayPal email, or by Decision 4's "the same" name): the dialog offers it
 	// rather than a new client.
 	SameClient *payerClientRef `json:"same_client,omitempty"`
+	// MatchesSeveral is true when the payer's name is the one thing that
+	// matched and it fits more than one client: SameClient is then left out
+	// and the dialog asks which (system_3 #12393 ruling 6). Such a payer
+	// still counts as one that matches a client (#12294's sentence).
+	MatchesSeveral bool `json:"matches_several,omitempty"`
 	// CarriesIBAN is true when every payment of the row carries the same N26
 	// payer IBAN and no client in the book has it yet: the value saving
 	// would put on a client that has none. The IBAN itself is never served
@@ -236,7 +241,7 @@ func buildPayerCandidates(ps []data_models.InvoicingPayment, clients []data_mode
 		if fieldName == "" {
 			fieldName = row.Payer
 		}
-		row.SameClient = sameClientFor(row.PayPalEmail, fieldName, clients)
+		row.SameClient, row.MatchesSeveral = sameClientFor(row.PayPalEmail, fieldName, clients)
 		row.CarriesIBAN = row.iban != "" && !row.mixedIBAN && !clientHasIBAN(clients, row.iban)
 		out = append(out, *row)
 	}
@@ -267,50 +272,65 @@ func clientRef(cl data_models.InvoicingClient) *payerClientRef {
 // sameClientFor finds the book client a payer already is: one whose PayPal
 // email is the payer's, else the one sameClientByName gives for its name.
 // name is the text the row's field starts with: the tidied payer name.
-func sameClientFor(email, name string, clients []data_models.InvoicingClient) *payerClientRef {
+// several is true when no email matched and the name fits more than one
+// client, so the dialog asks which (system_3 #12393 ruling 6).
+func sameClientFor(email, name string, clients []data_models.InvoicingClient) (ref *payerClientRef, several bool) {
 	if email != "" {
 		for _, cl := range clients {
 			if strings.EqualFold(cl.PayPalEmail, email) {
-				return clientRef(cl)
+				return clientRef(cl), false
 			}
 		}
 	}
-	if cl := sameClientByName(name, clients); cl != nil {
-		return clientRef(*cl)
+	cl, several := sameClientByName(name, clients)
+	if cl != nil {
+		return clientRef(*cl), false
 	}
-	return nil
+	return nil, several
 }
 
-// sameClientByName is ruling 5's three steps (system_3 #12360) for the
-// clients whose names are "the same" as name. More than one can be, since
-// "Add client" never compared names. Step 1: a client spelled letter for
-// letter as name (spacedName) wins. Step 2: if none is, and the same clients
-// are spelled in more than one way, the dialog asks which; nil, so the row
-// names no client. Step 3: if they are all spelled alike, the first in the
-// book's order. nil too when no client is the same.
-func sameClientByName(name string, clients []data_models.InvoicingClient) *data_models.InvoicingClient {
-	var same []int
+// sameClientByName is ruling 5's steps 1 and 2 (system_3 #12360, as #12393
+// ruling 4 amends them) for the client a name is. Two clients can share a
+// name: "Add client" lets zir add a second Mara Esempio (#12264).
+//   - Step 1: the clients whose names read alike name (readAlike). One wins;
+//     two or more ask. A difference ze cannot see never chooses a client:
+//     with "O'Neil" and "O’Neil" in the book, either asks.
+//   - Step 2: if none reads alike, the clients that are the same as name
+//     (sameClientName), and with each of them the clients whose names read
+//     alike its name. One is the match; two or more ask, however they are
+//     spelled.
+//
+// It returns the one client, or nil and whether the steps would ask. A name
+// that fits no client gives nil and false. #12360's step 3, the first in the
+// book's order, is gone: that is the question now.
+func sameClientByName(name string, clients []data_models.InvoicingClient) (match *data_models.InvoicingClient, several bool) {
+	var alike []int
 	for i := range clients {
-		if sameClientName(clients[i].Name, name) {
-			same = append(same, i)
+		if readAlike(clients[i].Name, name) {
+			alike = append(alike, i)
 		}
 	}
-	if len(same) == 0 {
-		return nil
-	}
-	want := spacedName(name)
-	for _, i := range same {
-		if spacedName(clients[i].Name) == want {
-			return &clients[i]
+	if len(alike) == 0 {
+		for i := range clients {
+			if sameClientName(clients[i].Name, name) {
+				alike = append(alike, i)
+				continue
+			}
+			for j := range clients {
+				if sameClientName(clients[j].Name, name) && readAlike(clients[i].Name, clients[j].Name) {
+					alike = append(alike, i)
+					break
+				}
+			}
 		}
 	}
-	first := spacedName(clients[same[0]].Name)
-	for _, i := range same[1:] {
-		if spacedName(clients[i].Name) != first {
-			return nil
-		}
+	switch len(alike) {
+	case 0:
+		return nil, false
+	case 1:
+		return &clients[alike[0]], false
 	}
-	return &clients[same[0]]
+	return nil, true
 }
 
 // ListPayerCandidatesHandler is GET /invoicing/payers/candidates: the rows

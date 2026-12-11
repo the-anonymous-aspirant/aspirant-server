@@ -1,0 +1,206 @@
+[
+  {
+    "a": "O'Neil",
+    "b": "O\u2019Neil",
+    "state": "alike",
+    "why": "two apostrophes read as one"
+  },
+  {
+    "a": "O'Neil",
+    "b": "O\u2018Neil",
+    "state": "alike",
+    "why": "U+2018"
+  },
+  {
+    "a": "O'Neil",
+    "b": "O\u00b4Neil",
+    "state": "alike",
+    "why": "U+00B4"
+  },
+  {
+    "a": "O'Neil",
+    "b": "O`Neil",
+    "state": "alike",
+    "why": "U+0060"
+  },
+  {
+    "a": "O'Neil",
+    "b": "O\u02bcNeil",
+    "state": "alike",
+    "why": "U+02BC"
+  },
+  {
+    "a": "O'Neil",
+    "b": "O\u2032Neil",
+    "state": "alike",
+    "why": "U+2032"
+  },
+  {
+    "a": "Anna-Lena Schmidt",
+    "b": "Anna\u2010Lena Schmidt",
+    "state": "alike",
+    "why": "U+2010"
+  },
+  {
+    "a": "Anna-Lena Schmidt",
+    "b": "Anna\u2011Lena Schmidt",
+    "state": "alike",
+    "why": "U+2011"
+  },
+  {
+    "a": "Anna-Lena Schmidt",
+    "b": "Anna\u2013Lena Schmidt",
+    "state": "alike",
+    "why": "U+2013"
+  },
+  {
+    "a": "Anna-Lena Schmidt",
+    "b": "Anna\u2014Lena Schmidt",
+    "state": "alike",
+    "why": "U+2014"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "  Mara   Esempio ",
+    "state": "alike",
+    "why": "ends trimmed, runs of spaces as one"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mara\tEsempio",
+    "state": "alike",
+    "why": "a tab counts as a space"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mara\nEsempio",
+    "state": "alike",
+    "why": "a line feed counts as a space"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mara\u000bEsempio",
+    "state": "alike",
+    "why": "a vertical tab counts as a space"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mara\fEsempio",
+    "state": "alike",
+    "why": "a form feed counts as a space"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mara\r\nEsempio",
+    "state": "alike",
+    "why": "a carriage return counts as a space"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mara\u00a0Esempio",
+    "state": "alike",
+    "why": "a no-break space is white space"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Ma\u200bra Esempio",
+    "state": "alike",
+    "why": "a zero-width space (Cf) is taken out"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "\ufeffMara Esempio",
+    "state": "alike",
+    "why": "U+FEFF is taken out (T2)"
+  },
+  {
+    "a": "MaraEsempio",
+    "b": "Mara\u0085Esempio",
+    "state": "alike",
+    "why": "U+0085 is taken out, not read as a space (T2)"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "Mara\u0085Esempio",
+    "state": "different",
+    "why": "U+0085 is taken out, not read as a space (T2)"
+  },
+  {
+    "a": "MaraEsempio",
+    "b": "Mara\u00adEsempio",
+    "state": "alike",
+    "why": "a soft hyphen (Cf) is taken out"
+  },
+  {
+    "a": "MaraEsempio",
+    "b": "Mara\u0007Esempio",
+    "state": "alike",
+    "why": "a bell (Cc) is taken out"
+  },
+  {
+    "a": "Ren\u00e9e Fittizio",
+    "b": "Rene\u0301e Fittizio",
+    "state": "alike",
+    "why": "NFC"
+  },
+  {
+    "a": "...",
+    "b": "...",
+    "state": "alike",
+    "why": "a name of marks only reads like itself (M3)"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "mara esempio",
+    "state": "different",
+    "why": "capitals count"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "MARA ESEMPIO",
+    "state": "different",
+    "why": "capitals count"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "M\u00e1ra Esempio",
+    "state": "different",
+    "why": "an accent counts"
+  },
+  {
+    "a": "Anna-Lena Schmidt",
+    "b": "Anna Lena Schmidt",
+    "state": "different",
+    "why": "a hyphen is not a space"
+  },
+  {
+    "a": "O'Neil",
+    "b": "ONeil",
+    "state": "different",
+    "why": "an apostrophe is not taken out"
+  },
+  {
+    "a": "A.B. Co",
+    "b": "A B Co",
+    "state": "different",
+    "why": "a full stop is not a space"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "M\u0430ra Esempio",
+    "state": "different",
+    "why": "a Cyrillic a is not reached (accepted)"
+  },
+  {
+    "a": "",
+    "b": "",
+    "state": "different",
+    "why": "an empty name reads like nothing"
+  },
+  {
+    "a": "Mara Esempio",
+    "b": "\u200b",
+    "state": "different",
+    "why": "a name of hidden characters only is empty"
+  }
+]
