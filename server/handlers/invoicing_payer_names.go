@@ -71,8 +71,8 @@ func stripCombiningMarks(s string) string {
 //     U+FEFF (Cf) are taken out too: Go's white space holds the first and
 //     JavaScript's \s the second, so both sides drop both (T2);
 //   - NFC, the ends trimmed, and runs of white space as one space;
-//   - each of payerNameApostrophes reads as ', and each hyphen of
-//     payerNameSpacers as -.
+//   - each of payerNameApostrophes reads as ', and each of
+//     payerNameHyphens as -.
 //
 // Capitals count: "O'Neil" and "O’Neil" read alike, "Mara Esempio" and
 // "mara esempio" do not. aspirant-client compares names by the same list.
