@@ -206,14 +206,15 @@ func TestPayerCandidates_GroupByWordsForm(t *testing.T) {
 // share a row.
 func TestPayerCandidates_SameClientSteps(t *testing.T) {
 	for _, tc := range []struct {
-		payer string
-		want  string // the client's name, or "" for none
-		why   string
+		payer   string
+		want    string // the client's name, or "" for none
+		several bool
+		why     string
 	}{
-		{"ANNA-LENA SCHMIDT", "Anna-Lena Schmidt", "tidies to Anna-Lena Schmidt, letter for letter that client (step 1)"},
-		{"Anna Lena  Schmidt", "Anna Lena Schmidt", "spaces do not count as spelling (step 1)"},
-		{"Anna.Lena Schmidt", "", "a third spelling of two clients, so it is asked, not named (step 2)"},
-		{"annalena-schmidt", "", "close to both, the same as neither"},
+		{"ANNA-LENA SCHMIDT", "Anna-Lena Schmidt", false, "tidies to Anna-Lena Schmidt, which reads like that client (step 1)"},
+		{"Anna Lena  Schmidt", "Anna Lena Schmidt", false, "spaces do not count as spelling (step 1)"},
+		{"Anna.Lena Schmidt", "", true, "a third spelling of two clients, so it is asked, not named (step 2)"},
+		{"annalena-schmidt", "", false, "close to both, the same as neither"},
 	} {
 		t.Run(tc.payer, func(t *testing.T) {
 			f := newPayerFixture(t)
@@ -234,6 +235,79 @@ func TestPayerCandidates_SameClientSteps(t *testing.T) {
 				t.Errorf("%s: got %+v", tc.why, c)
 			case tc.want != "" && (c == nil || c.Name != tc.want):
 				t.Errorf("%s: got %+v", tc.why, c)
+			}
+			if several := r.Payers[0].MatchesSeveral; several != tc.several {
+				t.Errorf("%s: matches_several = %v, want %v", tc.why, several, tc.several)
+			}
+		})
+	}
+}
+
+// system_3 #12393 ruling 6, the spec's server tests: a payer whose name is
+// the one thing that matched, and fits more than one client, names no
+// client and carries matches_several; a match by PayPal email still names
+// its client.
+func TestPayerCandidates_Namesakes(t *testing.T) {
+	for _, tc := range []struct {
+		book  []data_models.InvoicingClient
+		payer string
+		email string
+		want  int // index into book of the client named, or -1 for none
+		why   string
+	}{
+		{
+			book:  []data_models.InvoicingClient{{Name: "Mara Esempio"}, {Name: "Mara Esempio"}},
+			payer: "MARA ESEMPIO", want: -1,
+			why: "two clients Mara Esempio: the name asks (was the first in the book's order)",
+		},
+		{
+			book:  []data_models.InvoicingClient{{Name: "O'Neil"}, {Name: "O’Neil"}},
+			payer: "O'Neil", want: -1,
+			why: "O'Neil and O’Neil read alike: either typed asks",
+		},
+		{
+			book:  []data_models.InvoicingClient{{Name: "Mara Esempio", PayPalEmail: "mara.one@post.example"}, {Name: "Mara Esempio", PayPalEmail: "mara.two@post.example"}},
+			payer: "MARA ESEMPIO", email: "Mara.Two@post.example", want: 1,
+			why: "guard: the PayPal email names the second",
+		},
+	} {
+		t.Run(tc.why, func(t *testing.T) {
+			f := newPayerFixture(t)
+			u := uint(invoiceFixtureUser)
+			for i := range tc.book {
+				tc.book[i].OwnerUserID = u
+				if err := f.db.Create(&tc.book[i]).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			source := "n26"
+			if tc.email != "" {
+				source = "paypal"
+			}
+			f.pay(t, u, source, tc.payer, tc.email, "uncategorised", 1000, 1)
+			w := invoicingDo(f.r, "GET", "/invoicing/payers/candidates", "")
+			var raw struct {
+				Payers []map[string]json.RawMessage `json:"payers"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil || len(raw.Payers) != 1 {
+				t.Fatalf("candidates: %d %s", w.Code, w.Body.String())
+			}
+			row := raw.Payers[0]
+			if tc.want < 0 {
+				if _, ok := row["same_client"]; ok {
+					t.Errorf("same_client must be left out: %s", w.Body.String())
+				}
+				if string(row["matches_several"]) != "true" {
+					t.Errorf("matches_several must be true: %s", w.Body.String())
+				}
+				return
+			}
+			var c payerClientRef
+			if err := json.Unmarshal(row["same_client"], &c); err != nil || c.ID != tc.book[tc.want].ID {
+				t.Errorf("same_client should be client %d: %s", tc.book[tc.want].ID, w.Body.String())
+			}
+			if _, ok := row["matches_several"]; ok {
+				t.Errorf("matches_several must be left out: %s", w.Body.String())
 			}
 		})
 	}

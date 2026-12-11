@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"strings"
+	"unicode"
 
 	"aspirant-online/server/data_models"
 
@@ -30,7 +31,10 @@ const payerNameApostrophes = "\u0027\u2019\u2018\u00b4\u0060\u02bc\u2032"
 
 // payerNameSpacers: the full stop, the comma, and the hyphens - ‐ ‑ – —
 // (U+002D, U+2010, U+2011, U+2013, U+2014).
-const payerNameSpacers = ".,\u002d\u2010\u2011\u2013\u2014"
+const payerNameSpacers = ".," + payerNameHyphens
+
+// payerNameHyphens: the five hyphens of payerNameSpacers.
+const payerNameHyphens = "\u002d\u2010\u2011\u2013\u2014"
 
 // normalisePayerName is a name's words form. It is never shown or stored;
 // the name as typed is what is saved.
@@ -59,11 +63,47 @@ func stripCombiningMarks(s string) string {
 	}, s)
 }
 
-// spacedName is a name as it is spelled, for "letter for letter" (ruling 5,
-// step 1): NFC, the ends trimmed and runs of white space as one space.
-// Capitals count.
-func spacedName(s string) string {
-	return strings.Join(strings.Fields(norm.NFC.String(s)), " ")
+// readAlikeForm is a name as it reads (system_3 #12393, "Read alike",
+// amending #12360 ruling 5, step 1), in this order:
+//   - each hidden character (categories Cc and Cf, such as a zero-width
+//     space) is taken out, except that a tab, a line feed, a vertical tab, a
+//     form feed and a carriage return count as a space. U+0085 (Cc) and
+//     U+FEFF (Cf) are taken out too: Go's white space holds the first and
+//     JavaScript's \s the second, so both sides drop both (T2);
+//   - NFC, the ends trimmed, and runs of white space as one space;
+//   - each of payerNameApostrophes reads as ', and each hyphen of
+//     payerNameSpacers as -.
+//
+// Capitals count: "O'Neil" and "O’Neil" read alike, "Mara Esempio" and
+// "mara esempio" do not. aspirant-client compares names by the same list.
+func readAlikeForm(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\t' || r == '\n' || r == '\v' || r == '\f' || r == '\r':
+			b.WriteRune(' ')
+		case unicode.In(r, unicode.Cc, unicode.Cf):
+		default:
+			b.WriteRune(r)
+		}
+	}
+	spaced := strings.Join(strings.Fields(norm.NFC.String(b.String())), " ")
+	return strings.Map(func(r rune) rune {
+		switch {
+		case strings.ContainsRune(payerNameApostrophes, r):
+			return '\''
+		case strings.ContainsRune(payerNameHyphens, r):
+			return '-'
+		}
+		return r
+	}, spaced)
+}
+
+// readAlike reports whether two names read alike: their readAlikeForms are
+// equal and not empty.
+func readAlike(a, b string) bool {
+	ra := readAlikeForm(a)
+	return ra != "" && ra == readAlikeForm(b)
 }
 
 // sameClientName reports whether two names are the same payer under

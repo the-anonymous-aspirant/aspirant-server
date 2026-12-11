@@ -107,31 +107,116 @@ func TestSameClientName_KeepsMarksOfOtherScripts(t *testing.T) {
 	}
 }
 
-// Ruling 5's three steps, on a book that holds more than one client the
-// same as a name.
+// TestReadAlike_SharedTable runs system_3 #12393's "Read alike" list over
+// testdata/name_read_alike_pairs.json, each pair both ways round.
+// aspirant-client compares names by the same list (#12393-B1), and its copy
+// of this table must stay equal to this one. Change both files together.
+func TestReadAlike_SharedTable(t *testing.T) {
+	raw, err := os.ReadFile("testdata/name_read_alike_pairs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pairs []struct {
+		A     string `json:"a"`
+		B     string `json:"b"`
+		State string `json:"state"`
+		Why   string `json:"why"`
+	}
+	if err := json.Unmarshal(raw, &pairs); err != nil {
+		t.Fatal(err)
+	}
+	if len(pairs) != 34 {
+		t.Fatalf("the table holds %d pairs, want 34", len(pairs))
+	}
+	for _, p := range pairs {
+		if p.State != "alike" && p.State != "different" {
+			t.Fatalf("pair %q, %q: state %q", p.A, p.B, p.State)
+		}
+		want := p.State == "alike"
+		if got := readAlike(p.A, p.B); got != want {
+			t.Errorf("readAlike(%q, %q) = %v, want %v (%s)", p.A, p.B, got, want, p.Why)
+		}
+		if got := readAlike(p.B, p.A); got != want {
+			t.Errorf("readAlike(%q, %q) = %v, want %v (%s)", p.B, p.A, got, want, p.Why)
+		}
+	}
+}
+
+func TestReadAlikeForm(t *testing.T) {
+	for in, want := range map[string]string{
+		"  O’Neil–Rossi ": "O'Neil-Rossi",
+		"Mara\t​ Esempio":      "Mara Esempio",
+		"Renée":               "Renée",
+		" ":                    "",
+	} {
+		if got := readAlikeForm(in); got != want {
+			t.Errorf("readAlikeForm(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Ruling 5's steps 1 and 2 as #12393 ruling 4 amends them, on a book that
+// holds more than one client the same as a name.
 func TestSameClientByName(t *testing.T) {
 	book := []data_models.InvoicingClient{
 		{Name: "Anna-Lena Schmidt"}, {Name: "Anna Lena Schmidt"},
-		{Name: "Mara Esempio"}, {Name: "Mara Esempio"},
+		{Name: "Mara Esempio"}, {Name: "Mara  Esempio"},
 		{Name: "Galerie Nord"},
+		{Name: "O'Neil"}, {Name: "O’Neil"},
+		{Name: "Lia Beispiel"}, {Name: "Lia​ Beispiel"}, {Name: "lia beispiel"},
+		{Name: "..."},
 	}
-	book[0].ID, book[1].ID, book[2].ID, book[3].ID, book[4].ID = 1, 2, 3, 4, 5
+	for i := range book {
+		book[i].ID = uint(i + 1)
+	}
+	const asked = ^uint(0)
 	for name, want := range map[string]uint{
-		"Anna Lena Schmidt":    2, // step 1: letter for letter
-		"Anna-Lena Schmidt":    1,
-		"  Anna Lena  Schmidt": 2, // spaces do not count as spelling
-		"anna lena schmidt":    0, // step 2: two spellings, asked
-		"Anna.Lena Schmidt":    0,
-		"mara esempio":         3, // step 3: spelled alike, the first
-		"GALERIE NORD":         5, // one client the same
-		"Galerie Süd":          0, // none
+		"Anna Lena Schmidt":    2,     // step 1: one reads alike
+		"Anna-Lena Schmidt":    1,     // step 1
+		"  Anna Lena  Schmidt": 2,     // spaces do not count as spelling
+		"anna lena schmidt":    asked, // step 2: two the same, asked
+		"Anna.Lena Schmidt":    asked, // step 2
+		"Mara Esempio":         asked, // step 1: two read alike
+		"mara esempio":         asked, // step 2: two the same (was #12360's step 3, the first)
+		"MARA ESEMPIO":         asked,
+		"O'Neil":               asked, // step 1: a difference ze cannot see never chooses
+		"O’Neil":          asked,
+		"ONeil":                asked, // step 2
+		"Lia Beispiel":         asked, // step 1: two read alike; "lia beispiel" does not
+		"lia beispiel":         10,    // step 1: capitals count, so one reads alike
+		"LIA BEISPIEL":         asked, // step 2: two the same, and a namesake of one
+		"...":                  11,    // step 1 only: it has no words form
+		"GALERIE NORD":         5,     // step 2: one client the same
+		"Galerie Süd":          0,     // none
+		"":                     0,
 	} {
-		got := sameClientByName(name, book)
+		got, several := sameClientByName(name, book)
 		switch {
-		case want == 0 && got != nil:
-			t.Errorf("%q: got client %d, want none", name, got.ID)
-		case want != 0 && (got == nil || got.ID != want):
-			t.Errorf("%q: got %+v, want client %d", name, got, want)
+		case want == asked && (got != nil || !several):
+			t.Errorf("%q: got %+v several=%v, want asked", name, got, several)
+		case want == 0 && (got != nil || several):
+			t.Errorf("%q: got %+v several=%v, want none", name, got, several)
+		case want != 0 && want != asked && (got == nil || got.ID != want || several):
+			t.Errorf("%q: got %+v several=%v, want client %d", name, got, several, want)
 		}
+	}
+}
+
+// Step 2 takes, with each client the same as the text, its namesakes too:
+// a namesake whose words form differs (a hidden character the words form
+// keeps) still makes step 2 ask.
+func TestSameClientByName_Step2TakesNamesakes(t *testing.T) {
+	book := []data_models.InvoicingClient{{Name: "Mara Esempio"}, {Name: "Mara​Esempio"}, {Name: "MaraEsempio"}}
+	for i := range book {
+		book[i].ID = uint(i + 1)
+	}
+	// "mara esempio" is the same as client 1 only (client 2's words form
+	// keeps the U+200B), and client 1 has no namesake: the match.
+	if got, several := sameClientByName("mara esempio", book); got == nil || got.ID != 1 || several {
+		t.Errorf("mara esempio: got %+v several=%v, want client 1", got, several)
+	}
+	// "maraesempio" is the same as client 3 only, whose namesake is client 2.
+	if got, several := sameClientByName("maraesempio", book); got != nil || !several {
+		t.Errorf("maraesempio: got %+v several=%v, want asked", got, several)
 	}
 }
