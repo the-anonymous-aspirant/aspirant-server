@@ -19,6 +19,10 @@ DB_PASSWORD=your_password
 DB_NAME=aspirant
 DB_PORT=5432
 
+# Required: signs login tokens. At least 32 bytes and not a known placeholder,
+# or the server refuses to start. Generate one with: openssl rand -base64 32
+JWT_SECRET=
+
 # Optional: microservice URLs (defaults to Docker network names)
 TRANSCRIBER_URL=http://localhost:8001
 COMMANDER_URL=http://localhost:8002
