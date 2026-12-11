@@ -84,17 +84,12 @@ go build -ldflags "-X aspirant-online/server/data_functions.GitCommit=$(git rev-
 
 ```bash
 # Build
-docker build \
-  --build-arg DB_USER=postgres \
-  --build-arg DB_HOST=db \
-  --build-arg DB_PASSWORD=secret \
-  --build-arg DB_NAME=aspirant \
-  --build-arg DB_PORT=5432 \
+docker build -f Dockerfile-Server \
   --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) \
   -t aspirant-server .
 
-# Run
-docker run -p 8080:8080 aspirant-server
+# Run: the database settings are read at run time, not at build time
+docker run -p 8080:8080 --env-file .env aspirant-server
 ```
 
 ## Testing

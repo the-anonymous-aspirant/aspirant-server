@@ -5,8 +5,8 @@ Go/Gin API gateway for the aspirant-online platform. Provides authentication, fi
 ## Quick Start
 
 ```bash
-# 1. Configure environment
-cp .env.example .env   # then fill in values
+# 1. Configure environment: create .env with the variables below
+#    (main.go loads it from the working directory)
 
 # 2. Start PostgreSQL (e.g. via Docker)
 docker run -d --name postgres \
@@ -77,11 +77,15 @@ go test ./...
 ## Docker
 
 ```bash
-docker build -t aspirant-server .
-docker run -p 8080:8080 aspirant-server
+docker build -f Dockerfile-Server \
+  --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) \
+  -t aspirant-server .
+docker run -p 8080:8080 --env-file .env aspirant-server
 ```
 
-See [docs/OPERATIONS.md](docs/OPERATIONS.md) for detailed build arguments and deployment instructions.
+The image's file is `Dockerfile-Server`, so `-f` is needed. Its only build argument is `GIT_COMMIT`. The database settings are read at run time, so they go to `docker run`, not the build.
+
+See [docs/OPERATIONS.md](docs/OPERATIONS.md) for build and deployment instructions.
 
 ## Documentation
 
