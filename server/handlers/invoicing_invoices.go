@@ -306,11 +306,18 @@ func profileIsKleinunternehmer(tx *gorm.DB, owner uint) (bool, error) {
 }
 
 // invoiceWarnings reports the non-blocking §5 check: the invoice total should
-// match what the linked payments brought in.
-func invoiceWarnings(inv data_models.InvoicingInvoice, payments []data_models.InvoicingPayment) []string {
+// match what the linked payments brought in and kept. A payment counts at
+// Kept (system_3 #12350, ruling 10): its amount less what its refund and
+// reversal rows take back now. kept is keptCents' map; a payment missing from
+// it counts at its amount.
+func invoiceWarnings(inv data_models.InvoicingInvoice, payments []data_models.InvoicingPayment, kept map[uint]int64) []string {
 	var sum int64
 	for _, p := range payments {
-		sum += p.GrossCents
+		if k, ok := kept[p.ID]; ok {
+			sum += k
+		} else {
+			sum += p.GrossCents
+		}
 	}
 	// A draft whose last payment was deleted (system_3 #10009) keeps its line
 	// items, so it must say its money is no longer covered: the mismatch
@@ -386,7 +393,11 @@ func loadInvoiceDetail(db *gorm.DB, owner uint, inv data_models.InvoicingInvoice
 			return nil, err
 		}
 	}
-	return &invoiceDetail{Invoice: inv, LineItems: items, Payments: payments, Warnings: invoiceWarnings(inv, payments),
+	kept, err := keptCents(db, owner, payments)
+	if err != nil {
+		return nil, err
+	}
+	return &invoiceDetail{Invoice: inv, LineItems: items, Payments: payments, Warnings: invoiceWarnings(inv, payments, kept),
 		ClientName: invoiceClientName(inv, live), RestorablePaymentIDs: restorable}, nil
 }
 
@@ -421,7 +432,8 @@ type createDraftRequest struct {
 
 // createDraftFromPayments writes one draft over the given payments, inside the
 // caller's transaction: one line per payment (its note as the description,
-// quantity 1, the amount as the price), the client when every payment names
+// quantity 1, what was kept as the price: the amount less what its refund and
+// reversal rows take back, system_3 #12350 ruling 10), the client when every payment names
 // the same one, the payment dates as the service dates, the links, and the
 // audit event. The payments must already have passed checkInvoiceablePayments.
 // Shared by Create invoice and Generate invoices (system_3 #11504), so a
@@ -444,14 +456,18 @@ func createDraftFromPayments(tx *gorm.DB, owner uint, payments []data_models.Inv
 	inv.ClientID = sameClient
 	inv.ServiceDateFrom, inv.ServiceDateTo = &earliest, &latest
 
+	kept, err := keptCents(tx, owner, payments)
+	if err != nil {
+		return inv, err
+	}
 	items := make([]data_models.InvoicingLineItem, 0, len(payments))
 	for i, p := range payments {
 		items = append(items, data_models.InvoicingLineItem{
 			Position:       i + 1,
 			Description:    p.Note,
 			QuantityMilli:  1000,
-			UnitPriceCents: p.GrossCents,
-			LineTotalCents: p.GrossCents,
+			UnitPriceCents: kept[p.ID],
+			LineTotalCents: kept[p.ID],
 		})
 	}
 	recomputeTotals(&inv, items, kleinunternehmer)
@@ -469,7 +485,7 @@ func createDraftFromPayments(tx *gorm.DB, owner uint, payments []data_models.Inv
 			return inv, err
 		}
 	}
-	err := data_models.RecordInvoicingAuditEvent(tx, owner, invoicingActionCreate, invoicingEntityInvoice, inv.ID, auditDetails(audit))
+	err = data_models.RecordInvoicingAuditEvent(tx, owner, invoicingActionCreate, invoicingEntityInvoice, inv.ID, auditDetails(audit))
 	return inv, err
 }
 
@@ -520,6 +536,16 @@ func CreateInvoiceDraftHandler(c *gin.Context) {
 			respondInvoicingInternal(c, tx, "creating invoice", err)
 			return
 		}
+	}
+	if g == nil {
+		// Every payment left is on no live invoice: one with nothing kept
+		// has nothing to invoice (system_3 #12350, ruling 10).
+		kept, err := keptCents(tx, invoicingUserID(c), payments)
+		if err != nil {
+			respondInvoicingInternal(c, tx, "creating invoice", err)
+			return
+		}
+		g = refuseNothingKept(payments, kept)
 	}
 	if g != nil {
 		respondGuard(c, tx, g)

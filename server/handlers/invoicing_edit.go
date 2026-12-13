@@ -454,6 +454,24 @@ func PatchInvoicingPaymentHandler(c *gin.Context) {
 			fmt.Sprintf("payment is on issued invoice %s; cancel that invoice before changing it", label))
 		return
 	}
+	// A hand-entered payment that a refund or reversal row follows by its
+	// PayPal reference keeps its method and reference: changing either would
+	// cut the row loose (system_3 #12350, ruling 1). Its amount and day stay
+	// editable.
+	_, methodChanged := after["method"]
+	_, referenceChanged := after["reference"]
+	if p.Entry == data_models.PaymentEntryManual && (methodChanged || referenceChanged) {
+		followed, err := data_models.PayPalRowsOfPayment(tx, *p)
+		if err != nil {
+			fail(tx, "refund rows check", err)
+			return
+		}
+		if len(followed) > 0 {
+			tx.Rollback()
+			respondError(c, http.StatusUnprocessableEntity, codePaymentReferenceFollowed, msgPaymentReferenceFollowed)
+			return
+		}
+	}
 	// A draft invoices paid work only, so a payment on one keeps that
 	// category. Its other edits are allowed: the draft keeps the amount and
 	// description it was made with.

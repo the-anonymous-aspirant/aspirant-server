@@ -36,9 +36,21 @@ type generateSkip struct {
 	Invoice   data_models.PaymentInvoiceRef `json:"invoice"`
 }
 
+// generateLeftOut names a payment the month's Generate left out of what it
+// drafted although no invoice covers it: it was refunded or reversed in full,
+// so there is nothing to invoice (system_3 #12350, ruling 10). Kept apart from
+// skipped, whose every entry names the invoice that covers its payment. The
+// key is left out of an answer that leaves nothing out, so with no PayPal row
+// stored the answer is byte for byte what it was.
+type generateLeftOut struct {
+	PaymentID uint   `json:"payment_id"`
+	Reason    string `json:"reason"`
+}
+
 type generateResponse struct {
-	Invoices []invoiceDetail `json:"invoices"`
-	Skipped  []generateSkip  `json:"skipped"`
+	Invoices []invoiceDetail   `json:"invoices"`
+	Skipped  []generateSkip    `json:"skipped"`
+	LeftOut  []generateLeftOut `json:"left_out,omitempty"`
 }
 
 // parseGenerateRequest reads exactly one of month or payment_ids.
@@ -171,6 +183,31 @@ func GenerateInvoiceDraftsHandler(c *gin.Context) {
 	if g != nil {
 		respondGuard(c, tx, g)
 		return
+	}
+	// A payment refunded or reversed in full has nothing to invoice (system_3
+	// #12350, ruling 10). Ticked, it refuses the call, as Create invoice does;
+	// in the month's Generate it is left out and named under left_out.
+	kept, err := keptCents(tx, owner, payments)
+	if err != nil {
+		respondInvoicingInternal(c, tx, "generating invoices", err)
+		return
+	}
+	if !byMonth {
+		if g := refuseNothingKept(payments, kept); g != nil {
+			respondGuard(c, tx, g)
+			return
+		}
+	} else {
+		var none []data_models.InvoicingPayment
+		payments, none = nothingKept(payments, kept)
+		for _, p := range none {
+			resp.LeftOut = append(resp.LeftOut, generateLeftOut{PaymentID: p.ID, Reason: generateLeftOutNothingKept})
+		}
+		if len(payments) == 0 {
+			tx.Rollback()
+			c.JSON(http.StatusOK, resp)
+			return
+		}
 	}
 	// Oldest payment first, so the review walks the month in date order.
 	sort.SliceStable(payments, func(i, j int) bool {
