@@ -11,3 +11,10 @@ server/utils/dictionary_*.json
 server/utils/words_*.txt
 server/utils/word_definitions.json
 server/utils/words.txt
+
+# Evidence-harness scratch, never content (system_3 #14125): evidence
+# specs, local Playwright configs and log dirs, so a done task's clone
+# reads clean to the nightly clone pass.
+tests/e2e/zz-*.spec.*
+playwright.local-*.config.*
+.logs/
