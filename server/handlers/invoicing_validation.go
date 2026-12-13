@@ -131,6 +131,9 @@ func validateInvoicing(db *gorm.DB, owner uint) (*validationReport, error) {
 		}
 	}
 
+	// The stored PayPal rows, by the payment each follows, read once at the
+	// first issued invoice.
+	var rowsByPayment map[uint][]data_models.InvoicingPayPalRow
 	for _, inv := range numbered {
 		if inv.IssueDate == nil {
 			add("issue_date_missing", inv.ID, 0, "Invoice %s has no issue date.", label[inv.ID])
@@ -180,9 +183,16 @@ func validateInvoicing(db *gorm.DB, owner uint) (*validationReport, error) {
 		if err != nil {
 			return nil, err
 		}
+		// "Its payments total" is what they kept (system_3 #12350, ruling 10).
+		if rowsByPayment == nil {
+			if rowsByPayment, err = paypalRowsByPayment(db, owner); err != nil {
+				return nil, err
+			}
+		}
+		kept := keptFrom(rowsByPayment, payments)
 		var paid int64
 		for _, p := range payments {
-			paid += p.GrossCents
+			paid += kept[p.ID]
 			if p.Kind != data_models.PaymentKindIncoming || p.Category != data_models.PaymentCategoryPaidWork {
 				add("payment_not_paid_work", inv.ID, p.ID, "Invoice %s covers a payment that is not paid work: %s on %s (%s).",
 					label[inv.ID], screenMoney(p.GrossCents, p.Currency), day(p.PaidOn), categoryLabel(p.Category))
