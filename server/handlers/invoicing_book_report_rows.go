@@ -6,6 +6,15 @@ import (
 	"github.com/jinzhu/gorm"
 )
 
+// bookCountsPayPalRows switches on the counting of refund and reversal rows
+// in the bookkeeping CSV. It is off: the Book's screen does not count them
+// yet, and for any one month the file and the screen must never show two
+// different totals (system_3 #12350, ruling 9). With it off, the file is byte
+// for byte what it was before rows existed. It is a constant, not a setting:
+// the change that makes the Book count rows (#13055) deletes it, in a reviewed
+// PR released together with that change (design c90339 on #12350).
+const bookCountsPayPalRows = false
+
 // bookRowMove is what one refund or reversal row adds to the bookkeeping
 // CSV (system_3 #12350, rulings 3 and 9): money out on its day for a rise in
 // what is taken back, money in for a fall. A row that changes nothing is no

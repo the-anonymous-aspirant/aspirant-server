@@ -31,9 +31,42 @@ func setupBookRowsRouter(t *testing.T, owner uint) (*gorm.DB, *gin.Engine) {
 	db, r := setupPayPalExpensesRouter(t, owner)
 	// An expense's Delete for good reads its receipt.
 	db.AutoMigrate(&data_models.InvoicingExpenseReceipt{})
-	r.GET("/invoicing/export/book-report.csv", ExportBookReportHandler)
+	// The counting these tests pin, which the served handler has switched
+	// off until the Book counts rows too (bookCountsPayPalRows).
+	r.GET("/invoicing/export/book-report.csv", func(c *gin.Context) { exportBookReport(c, true) })
 	registerExpenseRowActions(r)
 	return db, r
+}
+
+// The served file, with the switch off: stored rows that would count, one of
+// them alone in its own month, change no byte of it, with or without a month
+// asked for. Deleting the switch (#13055) deletes this test.
+func TestExportBookReport_SwitchedOffTheServedFileIsTodays(t *testing.T) {
+	if bookCountsPayPalRows {
+		t.Fatal("bookCountsPayPalRows is on; it is deleted, not turned on, with #13055")
+	}
+	db, r := setupBookRowsRouter(t, bookReportUser)
+	r.GET("/invoicing/export/served-book-report.csv", ExportBookReportHandler)
+	seedImportedPayment(t, db, bookReportUser, casePayment, "2026-10-03", "EUR", data_models.PaymentCategoryPaidWork, 12000)
+	seedExpense(t, db, bookReportUser, "E1", "2026-10-20", "travel", 1000)
+	queries := []string{"", "?month=2026-10", "?month=2026-11", "?month=2026-12"}
+	before := map[string]string{}
+	for _, q := range queries {
+		before[q] = invoicingDo(r, "GET", "/invoicing/export/served-book-report.csv"+q, "").Body.String()
+	}
+	seedRows(t, db,
+		row(bookReportUser, "R1", casePayment, data_models.PayPalRowRefundPaid, "2026-11-12", "EUR", 3000),
+		row(bookReportUser, "V1", casePayment, data_models.PayPalRowReversal, "2026-11-20", "EUR", 9000),
+		row(bookReportUser, "W1", casePayment, data_models.PayPalRowReversalReturned, "2026-12-05", "EUR", 9000))
+	for _, q := range queries {
+		if after := invoicingDo(r, "GET", "/invoicing/export/served-book-report.csv"+q, "").Body.String(); after != before[q] {
+			t.Errorf("the served file changed for %q:\nbefore %q\nafter  %q", q, before[q], after)
+		}
+	}
+	// The same rows, counted, do change it: the comparison above can fail.
+	if counted := invoicingDo(r, "GET", "/invoicing/export/book-report.csv", "").Body.String(); counted == before[""] {
+		t.Error("counting the rows left the file as it was; the off test proves nothing")
+	}
 }
 
 // seedImportedPayment stores an imported PayPal payment of money in, as the
