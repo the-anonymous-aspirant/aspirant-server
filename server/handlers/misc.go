@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 
@@ -201,13 +202,31 @@ func DeleteAssetHandler(c *gin.Context) {
 	RespondWithSuccess(c, nil, "Asset deleted successfully")
 }
 
-// VerifyAdminHandler is a no-op endpoint whose sole purpose is to be
-// wrapped by AuthMiddleware + RequireTier(TierAdmin) so that nginx's
-// auth_request module can gate other upstream services on an admin JWT.
-// A 200 means the caller holds a valid Admin token; the middleware
-// chain returns 401/403 otherwise, both of which nginx maps to a
-// /login redirect.
+// SubjectHeader names the gate's subject on verify-admin's 200: "user:<id>",
+// the id AuthMiddleware read from the verified token. It is opaque, never a
+// name or an email, and fits the explorer drive's event subject pattern
+// ^[A-Za-z0-9_.:-]{1,128}$. nginx copies it onto the request it lets through
+// with auth_request_set and proxy_set_header, over any value the client sent
+// (system_3 #14181, security's ruling C6.1).
+const SubjectHeader = "X-Aspirant-Subject"
+
+// VerifyAdminHandler is the target of nginx's auth_request. It is wrapped by
+// AuthMiddleware + RequireTier(TierAdmin), so other upstream services can be
+// gated on an admin JWT. A 200 means the caller holds a valid Admin token,
+// and it carries SubjectHeader. The middleware chain returns 401/403
+// otherwise, both of which nginx maps to a /login redirect, and neither
+// carries the header. Reached without a user id, which the middleware always
+// sets, it fails closed with a 401: a gate that let a caller through with no
+// subject would make every write it guards anonymous.
 func VerifyAdminHandler(c *gin.Context) {
+	raw, exists := c.Get("user_id")
+	userID, ok := raw.(uint)
+	if !exists || !ok || userID == 0 {
+		log.Println("verify-admin reached without a user id: refused")
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return
+	}
+	c.Header(SubjectHeader, fmt.Sprintf("user:%d", userID))
 	c.Status(http.StatusOK)
 }
 

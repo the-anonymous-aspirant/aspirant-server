@@ -582,7 +582,8 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 		// Internal subrequest target for nginx auth_request. Wraps the
 		// admin auth+role chain in a 200-vs-401/403 gate so nginx can
 		// protect upstreams (e.g. aspirant-browser matrix HTML) without
-		// each service re-implementing JWT parsing.
+		// each service re-implementing JWT parsing. Its 200 names the
+		// caller in handlers.SubjectHeader (system_3 #14181).
 		adminRoutes.GET("/internal/verify-admin", handlers.VerifyAdminHandler)
 
 		// Easter Egg Hunt admin
