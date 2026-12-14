@@ -1,0 +1,899 @@
+{
+ "source": "system_3 #12411 (designed on #12382): the 20 money cases of the epic body, computed by design_agent's rule/fees.mjs and rule/cases.mjs (20 cases, 0 differing). A row's kind is added so a server can store it. The server's CSV test and the client's Book spec both run this table.",
+ "cases": [
+  {
+   "case": "A",
+   "name": "A. One PayPal payment with a fee (stored negative, as PayPal rows are today)",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000,
+     "net_cents": 11651
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 349,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 349
+      }
+     ]
+    }
+   }
+  },
+  {
+   "case": "B",
+   "name": "B. The same fee stored positive (after #12273)",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": 349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000,
+     "net_cents": 11651
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 349,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 349
+      }
+     ]
+    }
+   }
+  },
+  {
+   "case": "C",
+   "name": "C. A hand-entered PayPal payment: no fee is stored",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "manual",
+     "entry": "manual",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": 0,
+     "removed_at": null,
+     "method": "paypal",
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000,
+     "net_cents": 12000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 0,
+     "fee_rows": []
+    }
+   }
+  },
+  {
+   "case": "D",
+   "name": "D. Three PayPal payments, one without a fee, and an expense, in one month",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    },
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -120,
+     "removed_at": null,
+     "paid_on": "2026-10-20",
+     "gross_cents": 4000
+    },
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": 0,
+     "removed_at": null,
+     "paid_on": "2026-10-21",
+     "gross_cents": 1000
+    }
+   ],
+   "expenses": [
+    {
+     "currency": "EUR",
+     "category": "materials and supplies",
+     "paid_on": "2026-10-09",
+     "amount_cents": 3000
+    }
+   ],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 17000,
+     "out_cents": 3469,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 2 payments",
+       "payments": 2,
+       "cents": 469
+      }
+     ]
+    }
+   }
+  },
+  {
+   "case": "E",
+   "name": "E. An N26 payment with a fee, beside a PayPal one",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    },
+    {
+     "kind": "incoming",
+     "source": "n26",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": 150,
+     "removed_at": null,
+     "paid_on": "2026-10-05",
+     "gross_cents": 20000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 32000,
+     "out_cents": 499,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 349
+      },
+      {
+       "source": "n26",
+       "label": "N26 fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 150
+      }
+     ]
+    }
+   }
+  },
+  {
+   "case": "F",
+   "name": "F. A gift with a fee, under \"Work only\": the payment does not count, nor does its fee",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "gift",
+     "fee_cents": -175,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 5000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {}
+  },
+  {
+   "case": "G",
+   "name": "G. The same gift when the selection counts gifts",
+   "selection": {
+    "income": [
+     "paid_work",
+     "gift"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "gift",
+     "fee_cents": -175,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 5000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 5000,
+     "out_cents": 175,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 175
+      }
+     ]
+    }
+   }
+  },
+  {
+   "case": "H",
+   "name": "H. An uncategorised payment with a fee: not counted",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "uncategorised",
+     "fee_cents": -175,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 5000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {}
+  },
+  {
+   "case": "I",
+   "name": "I. A removed payment with a fee",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": "2026-11-01T10:00:00Z",
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {}
+  },
+  {
+   "case": "J",
+   "name": "J. A payment in dollars with a fee (#12258: not counted)",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "USD",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {}
+  },
+  {
+   "case": "K",
+   "name": "K. Two months",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    },
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -241,
+     "removed_at": null,
+     "paid_on": "2026-11-12",
+     "gross_cents": 8000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 349,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 349
+      }
+     ]
+    },
+    "2026-11": {
+     "in_cents": 8000,
+     "out_cents": 241,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 241
+      }
+     ]
+    }
+   }
+  },
+  {
+   "case": "L",
+   "name": "L. A part refund in a later month (#12350): the fee stays in the payment's month, in full",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    }
+   ],
+   "expenses": [],
+   "rows": [
+    {
+     "transaction_id": "FR1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 3000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 349,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 349
+      }
+     ]
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 3000,
+     "fee_rows": []
+    }
+   }
+  },
+  {
+   "case": "M",
+   "name": "M. A full refund in a later month: the fee still stays",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    }
+   ],
+   "expenses": [],
+   "rows": [
+    {
+     "transaction_id": "FR1",
+     "kind": "refund_paid",
+     "paid_on": "2026-11-12",
+     "amount_cents": 12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 349,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 349
+      }
+     ]
+    },
+    "2026-11": {
+     "in_cents": 0,
+     "out_cents": 12000,
+     "fee_rows": []
+    }
+   }
+  },
+  {
+   "case": "N",
+   "name": "N. A reversal and its return in two months",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    }
+   ],
+   "expenses": [],
+   "rows": [
+    {
+     "transaction_id": "FR1",
+     "kind": "reversal",
+     "paid_on": "2026-10-20",
+     "amount_cents": 12000
+    },
+    {
+     "transaction_id": "FR2",
+     "kind": "reversal_returned",
+     "paid_on": "2026-11-05",
+     "amount_cents": 12000
+    }
+   ],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 12349,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 349
+      }
+     ]
+    },
+    "2026-11": {
+     "in_cents": 12000,
+     "out_cents": 0,
+     "fee_rows": []
+    }
+   }
+  },
+  {
+   "case": "O",
+   "name": "O. A fee as large as its payment",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -35,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 35
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 35,
+     "out_cents": 35,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 35
+      }
+     ]
+    }
+   }
+  },
+  {
+   "case": "P",
+   "name": "P. A PayPal withdrawal to the bank that carries a fee (not money in): no row, no fee",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "withdrawal",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -250,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 50000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {}
+  },
+  {
+   "case": "Q",
+   "name": "Q. A fee larger than its payment: counted in full, and the net is never read",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -135,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 100,
+     "net_cents": 999
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 100,
+     "out_cents": 135,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 135
+      }
+     ]
+    }
+   }
+  },
+  {
+   "case": "R",
+   "name": "R. A payment from another source that stores a fee: no fee is counted",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "stripe",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": 349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000
+    },
+    {
+     "kind": "incoming",
+     "source": "manual",
+     "entry": "manual",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": 175,
+     "removed_at": null,
+     "paid_on": "2026-10-04",
+     "gross_cents": 5000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 17000,
+     "out_cents": 0,
+     "fee_rows": []
+    }
+   }
+  },
+  {
+   "case": "S",
+   "name": "S. A payment dated after today (today is 2026-11-24): its month counts it and its fee, the period lines count neither",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": true,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -241,
+     "removed_at": null,
+     "paid_on": "2026-11-12",
+     "gross_cents": 8000
+    },
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-11-25",
+     "gross_cents": 12000
+    }
+   ],
+   "expenses": [],
+   "rows": [],
+   "months": {
+    "2026-11": {
+     "in_cents": 20000,
+     "out_cents": 590,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 2 payments",
+       "payments": 2,
+       "cents": 590
+      }
+     ]
+    }
+   },
+   "today": "2026-11-24",
+   "periods": {
+    "quarter": {
+     "in_cents": 8000,
+     "out_cents": 241
+    },
+    "year": {
+     "in_cents": 8000,
+     "out_cents": 241
+    }
+   }
+  },
+  {
+   "case": "T",
+   "name": "T. Case A, and an expense of €30.00, under a selection that counts no expenses: the fee still counts, the expense does not",
+   "selection": {
+    "income": [
+     "paid_work"
+    ],
+    "expense_all": false,
+    "expense": []
+   },
+   "payments": [
+    {
+     "kind": "incoming",
+     "source": "paypal",
+     "entry": "import",
+     "currency": "EUR",
+     "category": "paid_work",
+     "fee_cents": -349,
+     "removed_at": null,
+     "paid_on": "2026-10-03",
+     "gross_cents": 12000,
+     "net_cents": 11651
+    }
+   ],
+   "expenses": [
+    {
+     "currency": "EUR",
+     "category": "materials and supplies",
+     "paid_on": "2026-10-09",
+     "amount_cents": 3000
+    }
+   ],
+   "rows": [],
+   "months": {
+    "2026-10": {
+     "in_cents": 12000,
+     "out_cents": 349,
+     "fee_rows": [
+      {
+       "source": "paypal",
+       "label": "PayPal fees",
+       "what": "taken from 1 payment",
+       "payments": 1,
+       "cents": 349
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
