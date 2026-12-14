@@ -89,24 +89,21 @@ func putOperatorDefaults(t *testing.T, r *gin.Engine, token string) int {
 	return w.Code
 }
 
-// TestOperatorDefaultsIsMemberWritable locks the #5924 modelling fix: appraiser
-// identity is a user's OWN record, so the write is Member-tier (no Admin gate),
-// while an unauthenticated caller is still refused. This supersedes the #3182
-// Admin-only lock — that gate protected a single shared global record; identity
-// is now per-user and scoped by the commander on the forge-proof caller header,
-// so there is no shared record to corrupt and no Admin gate to justify. The
-// no-cross-user-write property is enforced (and tested) in the commander.
-func TestOperatorDefaultsIsMemberWritable(t *testing.T) {
+// TestOperatorDefaultsIsTheOwnersToWrite: appraiser identity is a user's OWN
+// record (#5924), scoped by the commander on the forge-proof caller header, so
+// the write needs no Admin gate (#3182's lock is superseded). Since system_3
+// #14343 the whole tool is Jenny's and an Admin's (operator c87411 on #12886),
+// so a Member who is not Jenny is refused here as on every valuation route.
+// realRouter's u1 is such a Member. The owner's and Admin's passage is
+// asserted route by route in valuation_routes_gate_test.go.
+func TestOperatorDefaultsIsTheOwnersToWrite(t *testing.T) {
 	loadTestJWTSecret(t)
 	r := realRouter(t)
 
-	t.Run("Member clears the tier gate", func(t *testing.T) {
-		// A Member reaches the commander proxy, which fails to connect
-		// (127.0.0.1:1) and returns 502. Anything but 401/403 proves the Member
-		// tier is allowed through — the point of #5924.
+	t.Run("a Member who is not the owner is refused", func(t *testing.T) {
 		code := putOperatorDefaults(t, r, mustToken(t, 1, "Member"))
-		if code == http.StatusForbidden || code == http.StatusUnauthorized {
-			t.Fatalf("Member PUT operator-defaults = %d, want the request to clear the tier gate (not 401/403) — identity is the user's own to write", code)
+		if code != http.StatusForbidden {
+			t.Fatalf("non-owner Member PUT operator-defaults = %d, want 403: the tool is Jenny's and an Admin's", code)
 		}
 	})
 

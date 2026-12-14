@@ -242,6 +242,28 @@ func ValidateRole(allowedRoles ...string) gin.HandlerFunc {
 // non-matching authenticated user gets 403 — the app is not theirs. Layer it
 // after AuthMiddleware (needs user_id/role in context) and the db middleware.
 func ValidateUserOrAdmin(username string) gin.HandlerFunc {
+	return ownerGate(username, nil)
+}
+
+// ValidateUserOrAdminOrSmokeAccount is ValidateUserOrAdmin that also admits
+// one service account, by id, while that account cannot log in: its password
+// is NULL or empty (system_3 #14343, security ruling c91395). It exists for
+// aspirant-deploy's valuation smoke (scripts/smoke_valuation_e2e.py, Part B),
+// which mints a token for a passwordless Member and drives a real document
+// through the deployed proxy chain. Holding JWT_SECRET is the only way to act
+// as that account, and whoever holds it can already mint an Admin, so it
+// grants no new access. Once anyone sets a password on the account, a login
+// would work, and the gate refuses it. Put it only on the routes the smoke
+// calls; every other route of the app keeps ValidateUserOrAdmin.
+func ValidateUserOrAdminOrSmokeAccount(username string, smokeUserID uint) gin.HandlerFunc {
+	return ownerGate(username, func(user data_models.User) bool {
+		return user.ID == smokeUserID && user.Password == ""
+	})
+}
+
+// ownerGate is the gate both share: Admin by role, the named account by
+// username, and, when alsoAdmit is not nil, any row it accepts.
+func ownerGate(username string, alsoAdmit func(data_models.User) bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if role, ok := c.Get("role"); ok {
 			if roleStr, ok := role.(string); ok && roleStr == "Admin" {
@@ -273,6 +295,10 @@ func ValidateUserOrAdmin(username string) gin.HandlerFunc {
 			return
 		}
 		if user.Username == username {
+			c.Next()
+			return
+		}
+		if alsoAdmit != nil && alsoAdmit(user) {
 			c.Next()
 			return
 		}
