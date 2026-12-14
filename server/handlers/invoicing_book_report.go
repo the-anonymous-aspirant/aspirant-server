@@ -52,6 +52,15 @@ import (
 // when it has a figure in a month of the file, and a month that holds only a
 // row has its column. A book with no row that counts gets the file it got
 // before rows existed.
+//
+// The fees taken from payments (system_3 #12411, rulings 1, 2 and 8): each
+// counted payment whose source is PayPal or N26 adds its stored fee, as a
+// positive amount, to "PayPal-Gebühren" or "N26-Gebühren" in its own month.
+// The rows stand after "Erstattungen und Rückbuchungen" and inside "Ausgaben
+// gesamt", so "Ergebnis" is what was left after the fees, as on the Book. A
+// fee counts whatever expense categories the selection counts, and only while
+// its payment counts. Each row is there only when it has a figure in a month
+// of the file. A book with no fee gets the file it got before.
 func ExportBookReportHandler(c *gin.Context) {
 	db := c.MustGet("db").(*gorm.DB)
 	owner := invoicingUserID(c)
@@ -191,6 +200,19 @@ func ExportBookReportHandler(c *gin.Context) {
 			totalExpenseByMonth[m] += takenBackByMonth[m]
 		}
 	}
+	// payments is the counted euro payments of the file's months, so a fee
+	// is read only where its payment counts (ruling 2), and a month that holds
+	// a fee already has its column.
+	for _, provider := range bookFeeProviders {
+		feeByMonth := bookFeesByMonth(payments, provider.source)
+		if !hasFigure(months, feeByMonth) {
+			continue
+		}
+		rows = append(rows, bookReportRow(appWords.feeLabel(provider.fileWord), months, feeByMonth))
+		for _, m := range months {
+			totalExpenseByMonth[m] += feeByMonth[m]
+		}
+	}
 	rows = append(rows, bookReportRow(appWords.label("Ausgaben gesamt"), months, totalExpenseByMonth))
 
 	resultByMonth := map[string]int64{}
@@ -217,6 +239,48 @@ func ExportBookReportHandler(c *gin.Context) {
 		details["month"] = month
 	}
 	serveCSV(c, db, exportFilename(fileName, "csv"), content, details)
+}
+
+// bookFeeProviders are the sources whose fees the Book counts, in the order
+// their rows stand (system_3 #12411, rulings 1 and 5): PayPal, then N26. A
+// payment of any other source adds no fee, whatever it stores, and so does
+// one entered by hand ("manual"), also when its method is PayPal.
+var bookFeeProviders = []struct{ source, fileWord string }{
+	{"paypal", "PayPal-Gebühren"},
+	{data_models.PaymentSourceN26, "N26-Gebühren"},
+}
+
+// paymentFeeCents is what the provider took from a payment, as a positive
+// amount: PayPal rows store the fee negative and N26 rows positive (system_3
+// #12273 item 2), so the absolute value reads both as one. The stored net is
+// never read, so a fee larger than its payment counts in full (case Q).
+func paymentFeeCents(p data_models.InvoicingPayment) int64 {
+	if p.FeeCents < 0 {
+		return -p.FeeCents
+	}
+	return p.FeeCents
+}
+
+// bookFeesByMonth sums, by the month of each payment's day, the fees of the
+// payments from source.
+func bookFeesByMonth(payments []data_models.InvoicingPayment, source string) map[string]int64 {
+	byMonth := map[string]int64{}
+	for _, p := range payments {
+		if p.Source == source {
+			byMonth[p.PaidOn.Format("2006-01")] += paymentFeeCents(p)
+		}
+	}
+	return byMonth
+}
+
+// feeLabel names a fee row. When one of the owner's own categories has its
+// name, it reads "<word> (aus Zahlungen)" (system_3 #12411 ruling 8, kept by
+// c77047): the fee row is not that category, and says where it comes from.
+func (own appWordsInFile) feeLabel(word string) string {
+	if own[fileWordKey(word)] {
+		return word + " (aus Zahlungen)"
+	}
+	return word
 }
 
 // paymentsPaidIn keeps the payments paid in the given YYYY-MM month.
