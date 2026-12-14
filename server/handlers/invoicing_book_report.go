@@ -53,12 +53,6 @@ import (
 // row has its column. A book with no row that counts gets the file it got
 // before rows existed.
 func ExportBookReportHandler(c *gin.Context) {
-	exportBookReport(c, bookCountsPayPalRows)
-}
-
-// exportBookReport is the handler's body. countRows says whether refund and
-// reversal rows are counted; the served handler passes bookCountsPayPalRows.
-func exportBookReport(c *gin.Context, countRows bool) {
 	db := c.MustGet("db").(*gorm.DB)
 	owner := invoicingUserID(c)
 
@@ -107,16 +101,11 @@ func exportBookReport(c *gin.Context, countRows bool) {
 
 	// A refund or reversal row counts only while its payment counts
 	// (system_3 #12350, ruling 3), so its moves are read from the counted
-	// payments alone.
-	// With the switch off, no row is read, and every step below is the one
-	// the file took before rows existed.
-	var moves []bookRowMove
-	if countRows {
-		moves, err = bookRowMoves(db, owner, payments)
-		if err != nil {
-			respondInvoicingInternal(c, nil, "exporting the book report", err)
-			return
-		}
+	// payments alone. The Book's screen counts the same rows (#13055).
+	moves, err := bookRowMoves(db, owner, payments)
+	if err != nil {
+		respondInvoicingInternal(c, nil, "exporting the book report", err)
+		return
 	}
 
 	// The Book counts euros (system_3 #12258): a counted row in another
