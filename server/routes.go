@@ -38,6 +38,23 @@ const situpsOwnerUsername = "robert"
 // account, which was planned and never created.
 const invoicesOwnerUsername = "vinoly"
 
+// valuationOwnerUsername owns Värdeutlåtande, the valuation statement tool
+// (system_3 #14343, UX walk 2026-12-14 AM.1). The operator ruled it Jenny's,
+// with an admin also let in (c87411 on #12886: "Yes, it should be dedicated
+// to Jenny. But as always, the admin should be able to access it."). Until
+// then its 13 routes were open to every Member. Commander keeps each caller's
+// records under the X-Aspirant-User-Id the proxy sets, so the gate is the
+// only check on who reaches them.
+const valuationOwnerUsername = "jenny"
+
+// valuationSmokeUserID is the passwordless Member that aspirant-deploy's
+// valuation smoke mints its token for (scripts/smoke_valuation_e2e.py,
+// SMOKE_USER_ID). It is admitted, by id and only while it has no password, on
+// the three routes the smoke's Part B calls, and on no other (security ruling
+// c91395 on system_3 #14343). It can never list, read, export or change a
+// stored valuation.
+const valuationSmokeUserID uint = 14
+
 // luddeOwnerUsername owns the Ludde meal-tracker feeding log (#4195/#4194).
 // The operator ruled it tied only to jenny ("Only Jenny needs this one"), so
 // its routes are gated to this account plus Admin — a route gate (not a
@@ -318,36 +335,43 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 		trustedRoutes.POST("/translator/languages/install", handlers.InstallTranslatorLanguageHandler)
 		trustedRoutes.POST("/translator/translations", handlers.TranslateHandler)
 
-		// Valuation Statement (proxied to commander service)
-		trustedRoutes.POST("/commander/valuation-statement/extract", handlers.PostCommanderValuationExtractHandler)
-		// Async extraction (#5977/#5973): submit returns a job id, poll for the result.
-		trustedRoutes.POST("/commander/valuation-statement/extract-async", handlers.PostCommanderValuationExtractAsyncHandler)
-		trustedRoutes.GET("/commander/valuation-statement/jobs/:id", handlers.GetCommanderValuationJobHandler)
+		// Valuation Statement (proxied to commander service). Jenny's and an
+		// Admin's (system_3 #14343, operator c87411 on #12886), behind the
+		// Member tier: two groups on the same prefix, so every route carries
+		// exactly one gate. The smoke's group admits the smoke account as well
+		// (valuationSmokeUserID); the owner's group admits only Jenny and Admin.
+		valuationSmoke := trustedRoutes.Group("/commander/valuation-statement", handlers.ValidateUserOrAdminOrSmokeAccount(valuationOwnerUsername, valuationSmokeUserID))
+		valuation := trustedRoutes.Group("/commander/valuation-statement", handlers.ValidateUserOrAdmin(valuationOwnerUsername))
+
+		valuation.POST("/extract", handlers.PostCommanderValuationExtractHandler)
+		// Async extraction (#5977/#5973): submit returns a job id, poll for the
+		// result. Both are on the smoke's journey (Part B).
+		valuationSmoke.POST("/extract-async", handlers.PostCommanderValuationExtractAsyncHandler)
+		valuationSmoke.GET("/jobs/:id", handlers.GetCommanderValuationJobHandler)
 		// The OCR pre-flight (#5915). Its route was missing, so every client call
 		// 404'd into the silent fallback and the announcement never ran in prod
-		// (#5920). Same tier as /extract — a Member uploading is who needs it.
-		trustedRoutes.POST("/commander/valuation-statement/decide", handlers.PostCommanderValuationDecideHandler)
-		trustedRoutes.POST("/commander/valuation-statement/generate", handlers.PostCommanderValuationGenerateHandler)
-		// operator-defaults is a user's OWN appraiser identity (#5924), so both the
-		// READ and the WRITE are Member-tier. It used to be one shared global record,
-		// which is why #3182 gated the write to Admin (a #3096 follow-up: any Trusted
-		// user could rewrite the identity every other user's documents were signed
-		// with). Commander now scopes both by the forge-proof X-Aspirant-User-Id the
-		// proxy sets — a Member can only ever read/write their own record, there is no
-		// shared record to corrupt, so #3182's integrity property holds without the
-		// Admin gate. (The GET was itself missing until #5920.)
-		trustedRoutes.GET("/commander/valuation-statement/operator-defaults", handlers.GetCommanderValuationOperatorDefaultsHandler)
-		trustedRoutes.PUT("/commander/valuation-statement/operator-defaults", handlers.PutCommanderValuationOperatorDefaultsHandler)
+		// (#5920). The smoke's Part B calls it first.
+		valuationSmoke.POST("/decide", handlers.PostCommanderValuationDecideHandler)
+		valuation.POST("/generate", handlers.PostCommanderValuationGenerateHandler)
+		// operator-defaults is a user's OWN appraiser identity (#5924). It used to
+		// be one shared global record, which is why #3182 gated the write to Admin
+		// (a #3096 follow-up: any Trusted user could rewrite the identity every
+		// other user's documents were signed with). Commander now scopes both the
+		// READ and the WRITE by the forge-proof X-Aspirant-User-Id the proxy sets,
+		// so there is no shared record to corrupt. (The GET was itself missing
+		// until #5920.)
+		valuation.GET("/operator-defaults", handlers.GetCommanderValuationOperatorDefaultsHandler)
+		valuation.PUT("/operator-defaults", handlers.PutCommanderValuationOperatorDefaultsHandler)
 
 		// Valuation Statement — processed-valuations store ('Tidigare värderingar' tab).
 		// export.csv is registered BEFORE the :id route so the literal path segment wins
 		// over the wildcard param matcher.
-		trustedRoutes.POST("/commander/valuation-statement/processed", handlers.PostCommanderValuationProcessedHandler)
-		trustedRoutes.GET("/commander/valuation-statement/processed", handlers.ListCommanderValuationProcessedHandler)
-		trustedRoutes.GET("/commander/valuation-statement/processed/export.csv", handlers.ExportCommanderValuationProcessedCsvHandler)
-		trustedRoutes.GET("/commander/valuation-statement/processed/:id", handlers.GetCommanderValuationProcessedHandler)
-		trustedRoutes.PATCH("/commander/valuation-statement/processed/:id", handlers.UpdateCommanderValuationProcessedHandler)
-		trustedRoutes.DELETE("/commander/valuation-statement/processed/:id", handlers.DeleteCommanderValuationProcessedHandler)
+		valuation.POST("/processed", handlers.PostCommanderValuationProcessedHandler)
+		valuation.GET("/processed", handlers.ListCommanderValuationProcessedHandler)
+		valuation.GET("/processed/export.csv", handlers.ExportCommanderValuationProcessedCsvHandler)
+		valuation.GET("/processed/:id", handlers.GetCommanderValuationProcessedHandler)
+		valuation.PATCH("/processed/:id", handlers.UpdateCommanderValuationProcessedHandler)
+		valuation.DELETE("/processed/:id", handlers.DeleteCommanderValuationProcessedHandler)
 
 		// (The all-Trusted POST /upload was removed in system_3 #8657: it had
 		// no client caller and let any Member name the storage key. Uploads
