@@ -1,0 +1,99 @@
+# Build a PR's merge result against the current main, on request
+# (system_3 #14605-A1, #14608; contract in c94429 on #14605).
+#
+# Why: gotest.yml runs on `pull_request`, so it builds refs/pull/N/merge as it
+# stood at the PR's last event. It never sees a sibling PR that merged after
+# that. On 2026-11-26, #252 and #256 were each green on their own and merged
+# 16 s apart; main then failed to build (`err redeclared`) for about 22 hours.
+# system_3's auto-merge dispatches this workflow for a PR whose files overlap
+# what main gained since the PR's base. It merges only if this run is green.
+#
+# The contract system_3 reads (keep it stable):
+# - The trigger is `workflow_dispatch` only, with the inputs `pr`, `base_sha`
+#   and `head_sha`.
+# - The run title is the `run-name` below. Auto-merge finds the run by that
+#   exact title.
+# - There is one job, named `merge-build`. It fails with `stale merge ref`
+#   unless the merge commit's parents are exactly base_sha and head_sha. A
+#   stale ref fails loudly; it never passes on an old base.
+#
+# This job answers only "does the merge result compile". The head's own gotest
+# run covers the tests, so the job runs none and needs no poppler-utils.
+#
+# Trust: read-only contents and no `secrets.*`, like gotest.yml. The inputs
+# reach the shell through `env:`, never by `${{ }}` inside a script, and they
+# are checked for shape before any git command runs.
+
+name: Merge build
+
+run-name: merge-build pr=${{ inputs.pr }} base=${{ inputs.base_sha }} head=${{ inputs.head_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number whose refs/pull/<pr>/merge is built
+        required: true
+        type: string
+      base_sha:
+        description: The main SHA the merge commit's first parent must be
+        required: true
+        type: string
+      head_sha:
+        description: The PR head SHA the merge commit's second parent must be
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# No concurrency group: auto-merge waits on a run by its exact title. A
+# cancelled older dispatch would leave a run under a title it may still read.
+
+jobs:
+  merge-build:
+    name: merge-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: golang:1.27.3
+    steps:
+    - name: Check inputs
+      env:
+        PR: ${{ inputs.pr }}
+        BASE_SHA: ${{ inputs.base_sha }}
+        HEAD_SHA: ${{ inputs.head_sha }}
+      run: |
+        echo "$PR" | grep -Eqx '[0-9]+' || { echo "bad input: pr=$PR is not a PR number"; exit 1; }
+        echo "$BASE_SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "bad input: base_sha=$BASE_SHA is not a 40-hex SHA"; exit 1; }
+        echo "$HEAD_SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "bad input: head_sha=$HEAD_SHA is not a 40-hex SHA"; exit 1; }
+    # fetch-depth 2 brings in the merge commit and both of its parents.
+    - uses: actions/checkout@v4
+      with:
+        ref: refs/pull/${{ inputs.pr }}/merge
+        fetch-depth: 2
+    - name: Check the merge ref's parents
+      env:
+        BASE_SHA: ${{ inputs.base_sha }}
+        HEAD_SHA: ${{ inputs.head_sha }}
+      run: |
+        p1=$(git rev-parse HEAD^1)
+        p2=$(git rev-parse HEAD^2)
+        echo "merge commit $(git rev-parse HEAD): parent 1 $p1, parent 2 $p2"
+        if [ "$p1" != "$BASE_SHA" ] || [ "$p2" != "$HEAD_SHA" ]; then
+          echo "stale merge ref: want base $BASE_SHA head $HEAD_SHA, got $p1 $p2"
+          exit 1
+        fi
+    # A dispatch runs on main, so these caches are main-scoped, and PR runs can
+    # read them too. The key is not gotest's: an exact hit on gotest's key would
+    # stop a gotest PR run from saving its own test build cache.
+    - name: Go caches
+      uses: actions/cache@v4
+      with:
+        path: |
+          /go/pkg/mod
+          /root/.cache/go-build
+        key: merge-build-${{ hashFiles('go.sum') }}
+        restore-keys: merge-build-
+    - name: go vet and go build
+      run: go vet ./... && go build ./...
