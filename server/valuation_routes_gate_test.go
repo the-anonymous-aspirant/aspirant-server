@@ -193,3 +193,27 @@ func TestValuationRoutes_SmokeAccountWithAnEmptyPasswordPasses(t *testing.T) {
 		t.Fatalf("with an empty password: got %d (reached commander: %v), want the journey open", code, reached)
 	}
 }
+
+// The smoke exception is matched on the account's id, never on "has no
+// password" alone: another passwordless Member is refused on the journey
+// routes too (security c97200 on system_3 #14343).
+func TestValuationRoutes_AnotherPasswordlessMemberIsRefusedOnTheJourney(t *testing.T) {
+	loadTestJWTSecret(t)
+	f := valuationGateRouter(t)
+	smoke := mustToken(t, valuationSmokeUserID, "Member")
+	member := mustToken(t, valuationOtherMemberID, "Member")
+
+	if err := f.db.Exec("UPDATE users SET password = NULL WHERE id = ?", valuationOtherMemberID).Error; err != nil {
+		t.Fatalf("clearing the other member's password: %v", err)
+	}
+	// Positive control: in the same fixture the smoke account still passes,
+	// so the refusals below are the id condition's, not a closed gate's.
+	if code, reached := f.call("POST /commander/valuation-statement/decide", smoke); code == http.StatusForbidden || !reached {
+		t.Fatalf("the smoke account: got %d (reached commander: %v), want the journey open", code, reached)
+	}
+	for route := range valuationSmokeJourney {
+		if code, reached := f.call(route, member); code != http.StatusForbidden || reached {
+			t.Errorf("%s as another passwordless Member: got %d (reached commander: %v), want 403 and no request", route, code, reached)
+		}
+	}
+}
