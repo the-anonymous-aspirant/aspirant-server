@@ -583,3 +583,34 @@ func TestDownloadIsAnAttachmentNeverInline(t *testing.T) {
 		t.Fatalf("range request: %d %q, want 206 and the first ten bytes", w.Code, w.Body.String())
 	}
 }
+
+// A file named index.html downloads like any other (security c101297):
+// http.ServeFile, behind c.FileAttachment, answered a path ending in
+// /index.html with a redirect to the folder. A name outside ASCII, or with a
+// quote, stays inside the Content-Disposition header.
+func TestDownloadServesAnyName(t *testing.T) {
+	f := newUploadFixture(t)
+	dir := getUserDir(7)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct{ name, path, wantCD string }{
+		{"index.html", "/files/download/index.html", `attachment; filename=index.html`}, // a token needs no quotes (RFC 6266)
+		{"café.mp3", "/files/download/caf%C3%A9.mp3", `attachment; filename*=utf-8''caf%C3%A9.mp3`},
+		{`say "hi".txt`, "/files/download/say%20%22hi%22.txt", `attachment; filename="say \"hi\".txt"`},
+	}
+	for _, tc := range cases {
+		body := []byte("the bytes of " + tc.name)
+		if err := os.WriteFile(filepath.Join(dir, tc.name), body, 0644); err != nil {
+			t.Fatal(err)
+		}
+		w := f.do(http.MethodGet, tc.path, nil, 0)
+		if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), body) {
+			t.Errorf("%s: %d %q, want 200 and its bytes (Location %q)", tc.name, w.Code, w.Body.String(), w.Header().Get("Location"))
+			continue
+		}
+		if cd := w.Header().Get("Content-Disposition"); cd != tc.wantCD {
+			t.Errorf("%s: Content-Disposition %q, want %q", tc.name, cd, tc.wantCD)
+		}
+	}
+}
