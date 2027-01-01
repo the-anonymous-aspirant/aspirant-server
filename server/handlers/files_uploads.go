@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -682,14 +683,29 @@ func firstN(xs []int64, n int) []int64 {
 // any file type may be uploaded (#15417), and an .html or .svg served inline
 // would run on the site's own origin. The sandbox CSP renders nothing active
 // even if a later edit drops the attachment (security c101255 condition 7).
-// A directory is refused: http.ServeFile would list it. Range requests still
-// work, so a large download can resume.
+// A directory is refused. Range requests still work, so a large download can
+// resume.
+//
+// It serves with http.ServeContent, not c.FileAttachment: that goes through
+// http.ServeFile, which answers any request path ending in /index.html with a
+// redirect to its folder, so a stored file named index.html could not be
+// downloaded (security c101297), and which would list a directory.
 func downloadAsAttachment(c *gin.Context, filePath, filename string) {
-	if fi, err := os.Stat(filePath); err != nil || fi.IsDir() {
+	f, err := os.Open(filePath)
+	if err != nil {
+		RespondWithError(c, http.StatusNotFound, "File not found")
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || fi.IsDir() {
 		RespondWithError(c, http.StatusNotFound, "File not found")
 		return
 	}
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
-	c.FileAttachment(filePath, filename)
+	// FormatMediaType quotes an ASCII name and writes any other as RFC 2231
+	// filename*, so no name can break out of the header.
+	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	http.ServeContent(c.Writer, c.Request, filename, fi.ModTime(), f)
 }
