@@ -15,7 +15,8 @@ import (
 	"github.com/jinzhu/gorm"
 )
 
-const filesBasePath = "/data/files"
+// A var, not a const, so tests can point it at a temporary directory.
+var filesBasePath = "/data/files"
 
 const maxStoragePerUser int64 = 50 * 1024 * 1024 * 1024 // 50 GB
 const maxStorageShared int64 = 50 * 1024 * 1024 * 1024  // 50 GB
@@ -276,7 +277,7 @@ func DownloadFileHandler(c *gin.Context) {
 		return
 	}
 
-	c.File(filePath)
+	downloadAsAttachment(c, filePath, filename)
 }
 
 // DownloadSharedFileHandler serves a file from the shared folder
@@ -299,7 +300,7 @@ func DownloadSharedFileHandler(c *gin.Context) {
 		return
 	}
 
-	c.File(filePath)
+	downloadAsAttachment(c, filePath, filename)
 }
 
 // DeleteFileHandler deletes a file or directory from the authenticated user's private folder

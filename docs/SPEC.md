@@ -35,6 +35,10 @@ aspirant-server is a Go/Gin HTTP API gateway providing authentication, file mana
 | GET | `/files/shared/list` | ListSharedFilesHandler | List shared files |
 | POST | `/files/upload` | UploadFileHandler | Upload a file |
 | POST | `/files/shared/upload` | UploadSharedFileHandler | Upload to shared |
+| POST | `/files/uploads` | CreateUploadSessionHandler | Open an upload session for a large file |
+| PUT | `/files/uploads/:id/parts/:n` | PutUploadPartHandler | Send part `n` of a session |
+| POST | `/files/uploads/:id/complete` | CompleteUploadHandler | Put the file in place; answers its sha256 |
+| DELETE | `/files/uploads/:id` | AbortUploadHandler | Abandon a session and its bytes |
 | GET | `/files/download/:filename` | DownloadFileHandler | Download a file |
 | GET | `/files/shared/download/:filename` | DownloadSharedFileHandler | Download from shared |
 | DELETE | `/files/delete/:filename` | DeleteFileHandler | Delete a file |
@@ -100,6 +104,22 @@ Six roles seeded at startup:
 - Shared directory: `/data/files/shared/`
 - 50 GB quota per user, 50 GB for shared storage
 - Supports folders, nested paths, upload/download/delete
+- Large files (video, audio, anything past the 25 MB request cap) go by an
+  upload session (system_3 #15417): `POST /files/uploads` with
+  `{scope, path, filename, size}` answers `{id, part_size, parts}`; each part
+  is `PUT` with exactly its length, in any order, a retry rewriting the same
+  bytes; `complete` checks every part arrived and answers the file's sha256.
+  Parts are written under `/data/files/.uploads/<id>/`, a sibling of the
+  users' and shared folders, so they count in no folder's size. Refused at
+  open: an invalid name or path, a name already taken (an upload never
+  replaces a file), more than 8 open sessions for the user or 64 on the site,
+  the quota with every open session's declared size counted, and free space
+  on `/data` falling below 100 GiB. Sessions untouched for 24 h are removed
+  hourly.
+- Downloads are attachments, never rendered inline: `Content-Disposition:
+  attachment`, `X-Content-Type-Options: nosniff`, and
+  `Content-Security-Policy: sandbox; default-src 'none'`. Range requests work,
+  so a large download can resume. A folder's path answers 404.
 
 ## Game Scoring
 

@@ -105,6 +105,10 @@ func main() {
 	// Runs once at start and then hourly (security ruling c65222 §3).
 	handlers.StartImportFailureSweep(db)
 
+	// Remove Files upload sessions left untouched for a day (system_3
+	// #15417): once at start, then hourly.
+	handlers.StartFileUploadSweep()
+
 	// Build the outbound-mail sender. A mail misconfiguration must NOT stop the
 	// server: on 2026-09-05 an earlier version log.Fatal'd here and took the
 	// whole site down for want of two environment variables, because compose

@@ -322,6 +322,12 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 		trustedRoutes.GET("/files/shared/list", handlers.ListSharedFilesHandler)
 		trustedRoutes.POST("/files/upload", handlers.UploadFileHandler)
 		trustedRoutes.POST("/files/shared/upload", handlers.UploadSharedFileHandler)
+		// Uploads of any size, in parts (system_3 #15417). nginx gives
+		// /api/files/uploads/ its own body cap and no request buffering.
+		trustedRoutes.POST("/files/uploads", handlers.CreateUploadSessionHandler)
+		trustedRoutes.PUT("/files/uploads/:id/parts/:n", handlers.PutUploadPartHandler)
+		trustedRoutes.POST("/files/uploads/:id/complete", handlers.CompleteUploadHandler)
+		trustedRoutes.DELETE("/files/uploads/:id", handlers.AbortUploadHandler)
 		trustedRoutes.GET("/files/download/:filename", handlers.DownloadFileHandler)
 		trustedRoutes.GET("/files/shared/download/:filename", handlers.DownloadSharedFileHandler)
 		trustedRoutes.DELETE("/files/delete/:filename", handlers.DeleteFileHandler)
