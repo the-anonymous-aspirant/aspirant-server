@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -282,9 +283,12 @@ func TestIceBreakerSubmitValidatesModeAndMoveCount(t *testing.T) {
 		t.Fatalf("refused submissions stored %d rows", n)
 	}
 
+	// Accepted Ice Breaker posts carry a real win: the JS solver's moves from
+	// the golden file, with their count as the score (system_3 #15473).
+	level2, penguin := goldenWin(t, "level 2"), goldenWin(t, "random penguin")
 	for _, b := range []string{
-		`{"game":"ice_breaker","mode":"level-2","score":1}`,
-		`{"game":"ice_breaker","mode":"seed-penguin","score":12}`,
+		fmt.Sprintf(`{"game":"ice_breaker","mode":"level-2","score":%d,"moves":%q}`, level2.count, level2.moves),
+		fmt.Sprintf(`{"game":"ice_breaker","mode":"seed-penguin","score":%d,"moves":%q}`, penguin.count, penguin.moves),
 		// Games with no rule are unchanged: any mode, a zero score.
 		`{"game":"word_weaver","mode":"anything at all","score":0}`,
 	} {
@@ -340,5 +344,121 @@ func TestIceBreakerBoardHandlesOnePlayersManyRows(t *testing.T) {
 	const bound = 5 * time.Second
 	if elapsed > bound {
 		t.Errorf("GET took %s for one player's %d rows, want under %s", elapsed, rows, bound)
+	}
+}
+
+type win struct {
+	mode, moves string
+	count       int
+}
+
+// goldenWin reads one case of the Ice Breaker golden file, which the
+// client's engine wrote (scripts/ice-breaker-golden.mjs): its mode, the JS
+// solver's winning moves and their count.
+func goldenWin(t *testing.T, name string) win {
+	t.Helper()
+	raw, err := os.ReadFile("../icebreaker/testdata/golden.json")
+	if err != nil {
+		t.Fatalf("read golden: %v", err)
+	}
+	var g struct {
+		Cases []struct {
+			Name  string  `json:"name"`
+			Mode  *string `json:"mode"`
+			Moves *string `json:"moves"`
+			Count *int    `json:"count"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &g); err != nil {
+		t.Fatalf("parse golden: %v", err)
+	}
+	for _, c := range g.Cases {
+		if c.Name == name && c.Mode != nil && c.Moves != nil && c.Count != nil {
+			return win{mode: *c.Mode, moves: *c.Moves, count: *c.Count}
+		}
+	}
+	t.Fatalf("golden has no winning case %q", name)
+	return win{}
+}
+
+func scoreBody(game, mode string, score int, moves string) string {
+	return fmt.Sprintf(`{"game":%q,"mode":%q,"score":%d,"moves":%q}`, game, mode, score, moves)
+}
+
+func TestIceBreakerSubmitRecordsOnlyAReplayedWin(t *testing.T) {
+	db := newGameTestDB(t)
+	defer db.Close()
+	p := seedPlayers(t, db, "ada")
+	router := boardRouter(db, p["ada"])
+	l1 := goldenWin(t, "level 1")
+	tokens := strings.Split(l1.moves, ",")
+	changed := goldenWin(t, "changed cellCount")
+
+	refused := []struct {
+		name string
+		body string
+		code int
+	}{
+		{"missing moves", `{"game":"ice_breaker","mode":"level-1","score":3}`, http.StatusBadRequest},
+		{"moves not a string", `{"game":"ice_breaker","mode":"level-1","score":3,"moves":7}`, http.StatusBadRequest},
+		{"moves too long", scoreBody("ice_breaker", "level-1", 3, strings.Repeat("m1,", 1400)), http.StatusBadRequest},
+		{"score above the count", scoreBody("ice_breaker", "level-1", l1.count+1, l1.moves), http.StatusUnprocessableEntity},
+		{"score below the count", scoreBody("ice_breaker", "level-1", l1.count-1, l1.moves), http.StatusUnprocessableEntity},
+		{"unfinished", scoreBody("ice_breaker", "level-1", len(tokens)-1, strings.Join(tokens[:len(tokens)-1], ",")), http.StatusUnprocessableEntity},
+		{"move after the win", scoreBody("ice_breaker", "level-1", l1.count+1, l1.moves+",e0"), http.StatusUnprocessableEntity},
+		{"illegal step", scoreBody("ice_breaker", "level-1", 1, "m9999"), http.StatusUnprocessableEntity},
+		{"unknown edge", scoreBody("ice_breaker", "level-1", 1, "e9999"), http.StatusUnprocessableEntity},
+		{"malformed token", scoreBody("ice_breaker", "level-1", 2, "m1,<b>x</b>"), http.StatusUnprocessableEntity},
+		{"empty list", scoreBody("ice_breaker", "level-1", 1, ""), http.StatusUnprocessableEntity},
+		// A real win on a board with a changed cellCount, submitted under
+		// that seed's mode, replays on the mode's own board (c101798).
+		{"win on a changed board", scoreBody("ice_breaker", changed.mode, changed.count, changed.moves), http.StatusUnprocessableEntity},
+		// Another level's win does not win this level.
+		{"another level's moves", scoreBody("ice_breaker", "level-2", l1.count, l1.moves), http.StatusUnprocessableEntity},
+	}
+	for _, tc := range refused {
+		w := postScore(router, tc.body)
+		if w.Code != tc.code {
+			t.Errorf("%s: got %d, want %d (%s)", tc.name, w.Code, tc.code, w.Body.String())
+		}
+		if strings.Contains(w.Body.String(), "<b>") {
+			t.Errorf("%s: the refusal echoed the submitted moves: %s", tc.name, w.Body.String())
+		}
+	}
+	var n int
+	db.Model(&data_models.GameScore{}).Count(&n)
+	if n != 0 {
+		t.Fatalf("refused submissions stored %d rows", n)
+	}
+
+	w := postScore(router, fmt.Sprintf(`{"game":"ice_breaker","mode":"level-1","score":%d,"moves":%q,"metadata":{"sinks":2}}`, l1.count, l1.moves))
+	if w.Code != http.StatusOK {
+		t.Fatalf("a real win: got %d, want 200 (%s)", w.Code, w.Body.String())
+	}
+	var stored data_models.GameScore
+	if err := db.First(&stored).Error; err != nil {
+		t.Fatalf("read stored row: %v", err)
+	}
+	if stored.Mode != "level-1" || stored.Score != l1.count || string(stored.Metadata) != `{"sinks":2}` {
+		t.Errorf("stored %+v, want level-1 with score %d and the metadata kept", stored, l1.count)
+	}
+}
+
+func TestIceBreakerRefusalNamesTheMoveAndAFixedReason(t *testing.T) {
+	db := newGameTestDB(t)
+	defer db.Close()
+	p := seedPlayers(t, db, "ada")
+	w := postScore(boardRouter(db, p["ada"]), scoreBody("ice_breaker", "level-1", 2, "e0,m9999"))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d, want 422", w.Code)
+	}
+	var resp struct {
+		Error struct{ Code, Message string } `json:"error"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.Error.Code != "replay_refused" || resp.Error.Message != "The moves were refused at move 2: piece 9999 is not a step away" {
+		t.Errorf("refusal = %+v", resp.Error)
 	}
 }

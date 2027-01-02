@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"regexp"
 
 	"aspirant-online/server/data_functions"
 	"aspirant-online/server/data_models"
+	"aspirant-online/server/icebreaker"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jinzhu/gorm"
@@ -60,6 +62,10 @@ type gameBoardRule struct {
 	// validMode reports whether a mode names one of the game's boards. The
 	// mode is required: a board read with no mode would mix boards.
 	validMode func(string) bool
+	// replay, when set, makes a submission carry its move list and records
+	// the score only if the server's own replay of it wins in exactly that
+	// many moves (system_3 #15473).
+	replay func(c *gin.Context, mode string, score int, moves *string) bool
 }
 
 // iceBreakerMode names an Ice Breaker board: one of the ten fixed levels, or a
@@ -71,7 +77,43 @@ var iceBreakerMode = regexp.MustCompile(`^(level-(10|[1-9])|seed-[A-Za-z0-9_-]{1
 var gameBoardRules = map[string]gameBoardRule{
 	// Ice Breaker's score is a move count: fewer moves rank first, a win takes
 	// at least one move, and a player's best run on a board is what ranks.
-	"ice_breaker": {ascending: true, bestPerPlayer: true, minScore: 1, validMode: iceBreakerMode.MatchString},
+	"ice_breaker": {ascending: true, bestPerPlayer: true, minScore: 1, validMode: iceBreakerMode.MatchString, replay: replayIceBreaker},
+}
+
+// replayIceBreaker rebuilds the mode's board on the server and replays the
+// submitted moves on it (system_3 #15473). The board comes only from the
+// mode: a level's stored parameters, or random mode's defaults for a seed,
+// so a round played on a board an admin changed cannot rank (c101798). It
+// answers the refusal itself and returns false, or returns true when the
+// moves win in exactly `score` moves. A refusal names the move's position and
+// a fixed reason, never the submitted text (c101787).
+func replayIceBreaker(c *gin.Context, mode string, score int, moves *string) bool {
+	if moves == nil {
+		RespondWithError(c, http.StatusBadRequest, "Moves are required for this game")
+		return false
+	}
+	// Bounded before it is split or replayed.
+	if len(*moves) > icebreaker.MaxMovesLength {
+		RespondWithError(c, http.StatusBadRequest, "The move list is too long")
+		return false
+	}
+	res, err := icebreaker.ReplayMode(mode, *moves)
+	if err != nil {
+		log.Printf("Ice Breaker replay could not build the board for mode %s: %v", mode, err)
+		RespondWithError(c, http.StatusInternalServerError, "Error checking the moves")
+		return false
+	}
+	if !res.Valid {
+		respondError(c, http.StatusUnprocessableEntity, "replay_refused",
+			fmt.Sprintf("The moves were refused at move %d: %s", res.At+1, res.Reason))
+		return false
+	}
+	if res.Moves != score {
+		respondError(c, http.StatusUnprocessableEntity, "replay_refused",
+			fmt.Sprintf("The score does not match the moves: they win in %d", res.Moves))
+		return false
+	}
+	return true
 }
 
 // bestRowPerPlayer keeps, for each player, only their best row on the board:
@@ -97,6 +139,8 @@ func SaveGameScoreHandler(c *gin.Context) {
 		Mode     string          `json:"mode"`
 		Score    int             `json:"score"`
 		Metadata json.RawMessage `json:"metadata"`
+		// Moves is the move list of a game whose rule replays it.
+		Moves *string `json:"moves"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		log.Printf("Invalid game score data: %v", err)
@@ -120,6 +164,9 @@ func SaveGameScoreHandler(c *gin.Context) {
 		}
 		if body.Score < rule.minScore {
 			RespondWithError(c, http.StatusBadRequest, "Score is below this game's minimum")
+			return
+		}
+		if rule.replay != nil && !rule.replay(c, body.Mode, body.Score, body.Moves) {
 			return
 		}
 	}

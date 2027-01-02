@@ -68,13 +68,19 @@ aspirant-server/
 │   │   ├── word_weaver_scripts_test.go
 │   │   └── utils_test.go
 │   │
+│   ├── icebreaker/
+│   │   ├── engine.go                # Go port of the client's Ice Breaker board generator
+│   │   ├── rules.go                 # Its rules, move-list replay and the ten levels
+│   │   ├── engine_test.go           # Bit-for-bit check against testdata/golden.json
+│   │   └── testdata/golden.json     # Written from the client's JS by scripts/ice-breaker-golden.mjs
+│   │
 │   ├── handlers/
 │   │   ├── common.go                # ErrorResponse, SuccessResponse, ValidateRole()
 │   │   ├── login.go                 # Login handler (JWT generation)
 │   │   ├── user.go                  # User CRUD, Bootstrap admin
 │   │   ├── message.go               # Message CRUD
 │   │   ├── feeding.go               # Feeding time CRUD
-│   │   ├── game.go                  # Word Weaver + game score handlers
+│   │   ├── game.go                  # Word Weaver + game score handlers (Ice Breaker scores replayed)
 │   │   ├── misc.go                  # Health check, S3 fetch, image upload, asset list
 │   │   ├── files.go                 # Full file management (list/upload/download/delete/folders)
 │   │   ├── voice.go                 # Transcriber proxy handlers
