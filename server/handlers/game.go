@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"regexp"
 
 	"aspirant-online/server/data_functions"
 	"aspirant-online/server/data_models"
@@ -45,6 +46,45 @@ func GetLongestWordsHandler(c *gin.Context) {
 	}, "Board processed successfully")
 }
 
+// gameBoardRule is how one game's leaderboard ranks (system_3 #15472). A game
+// with no entry in gameBoardRules keeps the original board: every row, highest
+// score first, any mode.
+type gameBoardRule struct {
+	// ascending ranks the lowest score first (fewest moves), not the highest.
+	ascending bool
+	// bestPerPlayer ranks only each player's best row on the board, so one
+	// player cannot fill it; total then counts players, not rows.
+	bestPerPlayer bool
+	// minScore is the lowest score a submission may carry.
+	minScore int
+	// validMode reports whether a mode names one of the game's boards. The
+	// mode is required: a board read with no mode would mix boards.
+	validMode func(string) bool
+}
+
+// iceBreakerMode names an Ice Breaker board: one of the ten fixed levels, or a
+// random-mode seed the player chose. The seed's length and charset are bounded
+// so the set of boards cannot grow without limit, and "seed-" plus 24
+// characters fits game_scores.mode (varchar(30)).
+var iceBreakerMode = regexp.MustCompile(`^(level-(10|[1-9])|seed-[A-Za-z0-9_-]{1,24})$`)
+
+var gameBoardRules = map[string]gameBoardRule{
+	// Ice Breaker's score is a move count: fewer moves rank first, a win takes
+	// at least one move, and a player's best run on a board is what ranks.
+	"ice_breaker": {ascending: true, bestPerPlayer: true, minScore: 1, validMode: iceBreakerMode.MatchString},
+}
+
+// bestRowPerPlayer keeps, for each player, only their best row on the board:
+// no other row of theirs on the same game and mode beats it, where a lower
+// score beats a higher one and, at equal scores, the earlier row wins.
+// Portable SQL (Postgres and the tests' SQLite), so no DISTINCT ON.
+const bestRowPerPlayer = `NOT EXISTS (
+	SELECT 1 FROM game_scores o
+	WHERE o.deleted_at IS NULL
+	  AND o.game = game_scores.game AND o.mode = game_scores.mode
+	  AND o.user_id = game_scores.user_id
+	  AND (o.score < game_scores.score OR (o.score = game_scores.score AND o.id < game_scores.id)))`
+
 // SaveGameScoreHandler handles saving a universal game score
 func SaveGameScoreHandler(c *gin.Context) {
 	db := c.MustGet("db").(*gorm.DB)
@@ -68,6 +108,17 @@ func SaveGameScoreHandler(c *gin.Context) {
 	if body.Score < 0 {
 		RespondWithError(c, http.StatusBadRequest, "Score cannot be negative")
 		return
+	}
+	if rule, ok := gameBoardRules[body.Game]; ok {
+		// The refusal never echoes the submitted mode.
+		if !rule.validMode(body.Mode) {
+			RespondWithError(c, http.StatusBadRequest, "Invalid mode for this game")
+			return
+		}
+		if body.Score < rule.minScore {
+			RespondWithError(c, http.StatusBadRequest, "Score is below this game's minimum")
+			return
+		}
 	}
 
 	userID, exists := c.Get("user_id")
@@ -107,6 +158,11 @@ func GetGameScoresHandler(c *gin.Context) {
 	}
 
 	mode := c.Query("mode")
+	rule, hasRule := gameBoardRules[game]
+	if hasRule && !rule.validMode(mode) {
+		RespondWithError(c, http.StatusBadRequest, "Invalid mode for this game")
+		return
+	}
 	page, pageSize := parsePagination(c)
 	offset := (page - 1) * pageSize
 
@@ -116,6 +172,14 @@ func GetGameScoresHandler(c *gin.Context) {
 	query := db.Model(&data_models.GameScore{}).Where("game = ?", game)
 	if mode != "" {
 		query = query.Where("mode = ?", mode)
+	}
+	if hasRule && rule.bestPerPlayer {
+		query = query.Where(bestRowPerPlayer)
+	}
+	order := "score DESC"
+	if hasRule && rule.ascending {
+		// Ties go to whoever got there first.
+		order = "score ASC, created_at ASC, id ASC"
 	}
 
 	// Get total count
@@ -128,7 +192,7 @@ func GetGameScoresHandler(c *gin.Context) {
 
 	// Fetch paginated scores
 	var scores []data_models.GameScore
-	if err := query.Order("score DESC").Offset(offset).Limit(pageSize).Find(&scores).Error; err != nil {
+	if err := query.Order(order).Offset(offset).Limit(pageSize).Find(&scores).Error; err != nil {
 		log.Printf("Error retrieving game scores: %v", err)
 		RespondWithError(c, http.StatusInternalServerError, "Error retrieving scores")
 		return

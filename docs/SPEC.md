@@ -14,7 +14,7 @@ aspirant-server is a Go/Gin HTTP API gateway providing authentication, file mana
 | GET | `/health` | HealthCheckHandler | Service health check |
 | POST | `/games/word_weaver` | GetLongestWordsHandler | Process Word Weaver board |
 | GET | `/fetch-object/:etag` | FetchObjectHandler | Fetch object by ETag |
-| GET | `/games/scores` | GetGameScoresHandler | Get game leaderboard |
+| GET | `/games/scores` | GetGameScoresHandler | Get game leaderboard: every row, highest score first, except `ice_breaker` (each player's lowest move count on one board, fewest first; `mode` required: `level-1`..`level-10` or `seed-<1-24 of A-Za-z0-9_->`) |
 | POST | `/bootstrap/admin` | BootstrapUserHandler | Create first admin (only when no users exist) |
 
 ### Authenticated (any logged-in user)
@@ -23,7 +23,7 @@ aspirant-server is a Go/Gin HTTP API gateway providing authentication, file mana
 |--------|------|---------|-------------|
 | GET | `/data_models/users/:id` | GetUserHandler | Get user by ID (Admin sees full profile; non-Admin may look up their own id only, receives PII-stripped `PublicUserResponse`) |
 | GET | `/data_models/users` | GetAllUsersHandler | List all users (Admin sees full `UserResponse`; non-Admin receives PII-stripped `PublicUserResponse` items) |
-| POST | `/games/scores` | SaveGameScoreHandler | Submit a game score |
+| POST | `/games/scores` | SaveGameScoreHandler | Submit a game score (`ice_breaker`: a board `mode` as on GET and a score of at least 1) |
 
 ### Trusted (Trusted or Admin role)
 
