@@ -23,7 +23,7 @@ aspirant-server is a Go/Gin HTTP API gateway providing authentication, file mana
 |--------|------|---------|-------------|
 | GET | `/data_models/users/:id` | GetUserHandler | Get user by ID (Admin sees full profile; non-Admin may look up their own id only, receives PII-stripped `PublicUserResponse`) |
 | GET | `/data_models/users` | GetAllUsersHandler | List all users (Admin sees full `UserResponse`; non-Admin receives PII-stripped `PublicUserResponse` items) |
-| POST | `/games/scores` | SaveGameScoreHandler | Submit a game score (`ice_breaker`: a board `mode` as on GET and a score of at least 1) |
+| POST | `/games/scores` | SaveGameScoreHandler | Submit a game score (`ice_breaker`: a board `mode` as on GET, a score of at least 1, and `moves`, the move string such as `m3,e12,m7`, at most 4096 characters. The server rebuilds the mode's board, from the level's stored parameters or random mode's defaults, and replays the moves; it stores the score only when they win in exactly that many moves, and otherwise answers 422 `replay_refused` naming the move and a fixed reason) |
 
 ### Trusted (Trusted or Admin role)
 
