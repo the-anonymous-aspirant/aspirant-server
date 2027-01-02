@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"aspirant-online/server/data_models"
 
@@ -294,5 +295,50 @@ func TestIceBreakerSubmitValidatesModeAndMoveCount(t *testing.T) {
 	db.Model(&data_models.GameScore{}).Count(&n)
 	if n != 3 {
 		t.Errorf("stored %d rows, want 3", n)
+	}
+}
+
+// TestIceBreakerBoardHandlesOnePlayersManyRows bounds how long the
+// leaderboard GET may take when one player has many rows on one board, to
+// guard the best-row-per-player ranking query's performance at scale.
+func TestIceBreakerBoardHandlesOnePlayersManyRows(t *testing.T) {
+	db := newGameTestDB(t)
+	defer db.Close()
+	p := seedPlayers(t, db, "grinder", "ada", "bo")
+	seedScore(t, db, p["ada"], "ice_breaker", "level-5", 50)
+	seedScore(t, db, p["bo"], "ice_breaker", "level-5", 60)
+
+	const rows = 4000
+	tx := db.Begin()
+	for i := 1; i <= rows; i++ {
+		if err := tx.Create(&data_models.GameScore{
+			UserID: int(p["grinder"]), Game: "ice_breaker", Mode: "level-5", Score: rows - i + 1,
+		}).Error; err != nil {
+			t.Fatalf("seeding row %d: %v", i, err)
+		}
+	}
+	if err := tx.Commit().Error; err != nil {
+		t.Fatalf("commit seed rows: %v", err)
+	}
+
+	router := boardRouter(db, p["grinder"])
+	start := time.Now()
+	code, board := getBoard(t, router, "game=ice_breaker&mode=level-5")
+	elapsed := time.Since(start)
+
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	if board.Total != 3 {
+		t.Fatalf("total = %d, want 3 players (grinder, ada, bo)", board.Total)
+	}
+	got := strings.Join(names(board.Items), " ")
+	if want := "grinder:1 ada:50 bo:60"; got != want {
+		t.Errorf("board = %q, want %q (grinder's best of %d rows, ranked with the others)", got, want, rows)
+	}
+
+	const bound = 5 * time.Second
+	if elapsed > bound {
+		t.Errorf("GET took %s for one player's %d rows, want under %s", elapsed, rows, bound)
 	}
 }
