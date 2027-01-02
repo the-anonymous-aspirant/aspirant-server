@@ -1,0 +1,298 @@
+{
+  "client_commit": "75f0f640b6a12d49e49cf91f3eee3027a3207765",
+  "cases": [
+    {
+      "name": "level 1",
+      "mode": "level-1",
+      "seed": "floe-1-1",
+      "params": {
+        "cellCount": 12
+      },
+      "rules": {
+        "supportArea": 400,
+        "mend": "weight"
+      },
+      "digest": "2f8ff3b23cd159448a5c8849effbca02ce324b58ff355cf2ba3efa5ef000def9",
+      "pieces": 12,
+      "edges": 25,
+      "moves": "m6,m8,m11",
+      "count": 3
+    },
+    {
+      "name": "level 2",
+      "mode": "level-2",
+      "seed": "floe-2-1",
+      "params": {
+        "cellCount": 18
+      },
+      "rules": {
+        "supportArea": 333,
+        "mend": "weight"
+      },
+      "digest": "f9bc60f7b1015716800d205cc96198a999ed673e19b6371aed75567f706451a2",
+      "pieces": 18,
+      "edges": 37,
+      "moves": "m0,e15,m15,m4,m12",
+      "count": 5
+    },
+    {
+      "name": "level 3",
+      "mode": "level-3",
+      "seed": "floe-3-0",
+      "params": {
+        "cellCount": 24
+      },
+      "rules": {
+        "supportArea": 300,
+        "mend": "weight"
+      },
+      "digest": "b84832f21436c2d32a565897eb680e2a4b9e25a6c3a255fe4c7e99672466ac9d",
+      "pieces": 24,
+      "edges": 53,
+      "moves": "m19,e31,m9,e40,m12,m17,m16",
+      "count": 7
+    },
+    {
+      "name": "level 4",
+      "mode": "level-4",
+      "seed": "floe-4-3",
+      "params": {
+        "cellCount": 30
+      },
+      "rules": {
+        "supportArea": 300,
+        "mend": "weight"
+      },
+      "digest": "f86e9f6c00bced301d8dda76c020f66da579326357226bd238b2575bfe0db83a",
+      "pieces": 30,
+      "edges": 68,
+      "moves": "e42,m10,m27,m22,m0,e67,m29",
+      "count": 7
+    },
+    {
+      "name": "level 5",
+      "mode": "level-5",
+      "seed": "floe-5-4",
+      "params": {
+        "cellCount": 36
+      },
+      "rules": {
+        "supportArea": 283,
+        "mend": "weight"
+      },
+      "digest": "ea6c5678735d19a11520279b69e3d3814b0356eb8354c17556731d678768e022",
+      "pieces": 36,
+      "edges": 83,
+      "moves": "m21,e5,m1,e9,m2,m3,e55,m31,m14,m16",
+      "count": 10
+    },
+    {
+      "name": "level 6",
+      "mode": "level-6",
+      "seed": "floe-6-1",
+      "params": {
+        "cellCount": 44
+      },
+      "rules": {
+        "supportArea": 259,
+        "mend": "weight"
+      },
+      "digest": "19c728c294f5e2913670505f2539f06c86efce72310e95cc3ecfcb5265825229",
+      "pieces": 44,
+      "edges": 100,
+      "moves": "m43,m31,e23,e31,m5,m15,m7,e85,m40,m25",
+      "count": 10
+    },
+    {
+      "name": "level 7",
+      "mode": "level-7",
+      "seed": "floe-7-3",
+      "params": {
+        "cellCount": 52
+      },
+      "rules": {
+        "supportArea": 242,
+        "mend": "weight"
+      },
+      "digest": "99c5320e65001da76691e385197ad862cb257008d3daa3d39c66dbc4551cfc89",
+      "pieces": 52,
+      "edges": 121,
+      "moves": "e47,m12,m24,e77,e111,m36,m19,m11,m9,e112,m38",
+      "count": 11
+    },
+    {
+      "name": "level 8",
+      "mode": "level-8",
+      "seed": "floe-8-0",
+      "params": {
+        "cellCount": 60
+      },
+      "rules": {
+        "supportArea": 230,
+        "mend": "weight"
+      },
+      "digest": "01dc5c11dea736f3b7967e6d19ed9c12071a8098fbd1c3dea796e352982d7484",
+      "pieces": 60,
+      "edges": 148,
+      "moves": "e26,m8,m5,e145,e131,m50,m56,m41,e110,m59,m29",
+      "count": 11
+    },
+    {
+      "name": "level 9",
+      "mode": "level-9",
+      "seed": "floe-9-0",
+      "params": {
+        "cellCount": 68
+      },
+      "rules": {
+        "supportArea": 212,
+        "mend": "weight"
+      },
+      "digest": "4846ca4e0d3282a76b4f5938149e2d66fa4dac25f12660cd89f5238b60ebac0e",
+      "pieces": 68,
+      "edges": 165,
+      "moves": "e75,e86,m15,m18,m39,e92,m22,m21,m30,e158,m62,m41",
+      "count": 12
+    },
+    {
+      "name": "level 10",
+      "mode": "level-10",
+      "seed": "floe-10-0",
+      "params": {
+        "cellCount": 76
+      },
+      "rules": {
+        "supportArea": 197,
+        "mend": "weight"
+      },
+      "digest": "73e7a443a19bcae3ed444397383c38d57b03553a510c74d54dd29b9cb29e0abe",
+      "pieces": 76,
+      "edges": 187,
+      "moves": "e128,m47,m30,e57,m73,m11,e49,m34,m9,e0,m18,m0",
+      "count": 12
+    },
+    {
+      "name": "random penguin",
+      "mode": "seed-penguin",
+      "seed": "penguin",
+      "params": {},
+      "rules": {},
+      "digest": "81ae412323240f11ba76025d0ff4a6fecec122ac7c7cb40225fe4dad69a32ab7",
+      "pieces": 40,
+      "edges": 94,
+      "moves": "m11,m12,m0,m29,m3,m19",
+      "count": 6
+    },
+    {
+      "name": "random floe",
+      "mode": "seed-floe",
+      "seed": "floe",
+      "params": {},
+      "rules": {},
+      "digest": "06f01407bcb74de94bb537decff1fad299c53a85ee9165b45c572f210e92da9c",
+      "pieces": 40,
+      "edges": 93,
+      "moves": "m25,m12,m2,m8,m34,m36",
+      "count": 6
+    },
+    {
+      "name": "random Z9_-x",
+      "mode": "seed-Z9_-x",
+      "seed": "Z9_-x",
+      "params": {},
+      "rules": {},
+      "digest": "d53bf15e122b905b022407c9521f1c318669e393fbeb25967484b5aba14f48a8",
+      "pieces": 40,
+      "edges": 94,
+      "moves": "m34,m16,e86,m27,m38,m4,m20",
+      "count": 7
+    },
+    {
+      "name": "largest board",
+      "mode": null,
+      "seed": "largest",
+      "params": {
+        "cellCount": 400
+      },
+      "rules": {},
+      "digest": "630fae27b6f03eff0c9c3722f9948ec9262b3c9ff3d14bad0ac73a1cf5b8a653",
+      "pieces": 400,
+      "edges": 902,
+      "moves": null,
+      "count": null
+    },
+    {
+      "name": "explicit impact",
+      "mode": null,
+      "seed": "impact",
+      "params": {
+        "cellCount": 30,
+        "impact": {
+          "x": 12.5,
+          "y": 47.25
+        },
+        "falloff": 0
+      },
+      "rules": {
+        "supportArea": 120
+      },
+      "digest": "eda376b4f5a8437fa725157669fb154a7d883b2760ed5e33082d841a3063dcd8",
+      "pieces": 30,
+      "edges": 64,
+      "moves": "m19,m23,m1,m5,m15",
+      "count": 5
+    },
+    {
+      "name": "tile mode",
+      "mode": null,
+      "seed": "tiles",
+      "params": {
+        "cellCount": 24
+      },
+      "rules": {
+        "supportArea": 300,
+        "mend": "tile",
+        "startSide": "top",
+        "goalSide": "bottom"
+      },
+      "digest": "810c015bcfa8b83eca2214975a025eb7228cc2a49fad4736cc606dca78566541",
+      "pieces": 24,
+      "edges": 55,
+      "moves": "m18,e1,e5",
+      "count": 3
+    },
+    {
+      "name": "wide and thin",
+      "mode": null,
+      "seed": "thin",
+      "params": {
+        "width": 240,
+        "height": 7,
+        "cellCount": 60,
+        "minEdgeLength": 0.25
+      },
+      "rules": {
+        "supportArea": 30
+      },
+      "digest": "5c90ee5b1296575e24502298dbb2eb0b719704c5f6f98304d2d0322a7630e071",
+      "pieces": 60,
+      "edges": 95,
+      "moves": null,
+      "count": null
+    },
+    {
+      "name": "changed cellCount",
+      "mode": "seed-abc",
+      "seed": "abc",
+      "params": {
+        "cellCount": 30
+      },
+      "rules": {},
+      "digest": "accfcea73b8bbbfb179b829598f0592bb49660623c1dc9b0140893dd292dda9b",
+      "pieces": 30,
+      "edges": 67,
+      "moves": "m20,m7,m28,m19,m25,m27",
+      "count": 6
+    }
+  ]
+}
